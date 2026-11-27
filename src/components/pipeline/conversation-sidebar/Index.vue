@@ -23,9 +23,10 @@
             :class="{ 'pl-conv-panel__tab--active': tab.canal === active_canal }"
             :aria-selected="tab.canal === active_canal"
             :disabled="tab.disabled"
+            :title="tab.label"
             @click="select_tab(tab.canal)"
           >
-            {{ tab.label }}<span v-if="!tab.disabled" class="pl-conv-panel__tab-count">{{ tab.cantidad }}</span>
+            {{ tab_text(tab) }}<span v-if="!tab.disabled" class="pl-conv-panel__tab-count">{{ tab.cantidad }}</span>
           </button>
         </div>
       </header>
@@ -68,6 +69,7 @@ import ConversationMessage from '@/components/pipeline/conversation-sidebar/Conv
 import {
   build_channel_buttons,
   can_load_older,
+  channel_chip,
   channel_label,
   header_link,
   merge_older_page,
@@ -159,6 +161,7 @@ export default {
   mounted() {
     this.unregister_escape = register_modal_escape(() => this.$emit('close'))
     this.load_first()
+    this.scroll_active_tab_into_view()
   },
   beforeUnmount() {
     if (this.unregister_escape) {
@@ -178,6 +181,29 @@ export default {
       }
       this.active_canal = canal
       this.load_first()
+      this.scroll_active_tab_into_view()
+    },
+
+    /**
+     * Texto corto de una pestaña para que las cuatro entren en el ancho del panel
+     * (el título completo queda en el atributo title).
+     *
+     * @param {Object} tab Botón de build_channel_buttons.
+     * @returns {string} «Leads», «Soporte», «Mi WhatsApp» o «Todo junto».
+     */
+    tab_text(tab) {
+      return channel_chip(tab.canal) || tab.label
+    },
+
+    /** Lleva la pestaña activa a la vista dentro de la tira (teléfono, donde no entran las cuatro). */
+    scroll_active_tab_into_view() {
+      this.$nextTick(() => {
+        const root = this.$el && this.$el.querySelector ? this.$el : null
+        const active = root ? root.querySelector('.pl-conv-panel__tab--active') : null
+        if (active && active.scrollIntoView) {
+          active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }
+      })
     },
 
     /**
@@ -317,11 +343,16 @@ export default {
   gap: 0.25rem;
   margin-top: 0.5rem;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pl-conv-panel__tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .pl-conv-panel__tab {
   flex: 0 0 auto;
-  padding: 0.4rem 0.6rem;
+  padding: 0.4rem 0.45rem;
   font-size: 0.8rem;
   white-space: nowrap;
   color: var(--color-text-secondary);
@@ -371,11 +402,9 @@ export default {
   color: #b02a37;
 }
 
+/* Sin sticky: pegado arriba tapaba el borde de la primera burbuja visible. */
 .pl-conv-panel__day {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  margin: 0.4rem 0;
+  margin: 0.6rem 0;
   text-align: center;
 }
 
