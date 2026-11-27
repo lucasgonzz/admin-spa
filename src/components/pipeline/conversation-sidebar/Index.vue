@@ -13,7 +13,7 @@
           <router-link v-if="link" :to="link.route" class="pl-conv-panel__link" @click="$emit('close')">{{ link.texto }}</router-link>
           <button type="button" class="btn-close" aria-label="Cerrar" @click="$emit('close')"></button>
         </div>
-        <div class="pl-conv-panel__tabs" role="tablist">
+        <div ref="tabs_el" class="pl-conv-panel__tabs" role="tablist">
           <button
             v-for="tab in tabs"
             :key="tab.canal"
@@ -198,8 +198,9 @@ export default {
     /** Lleva la pestaña activa a la vista dentro de la tira (teléfono, donde no entran las cuatro). */
     scroll_active_tab_into_view() {
       this.$nextTick(() => {
-        const root = this.$el && this.$el.querySelector ? this.$el : null
-        const active = root ? root.querySelector('.pl-conv-panel__tab--active') : null
+        // La raíz es un teleport (this.$el es un marcador), por eso se busca desde el ref de la tira.
+        const strip = this.$refs.tabs_el
+        const active = strip ? strip.querySelector('.pl-conv-panel__tab--active') : null
         if (active && active.scrollIntoView) {
           active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }
