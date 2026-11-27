@@ -302,6 +302,18 @@
         </ul>
       </section>
 
+      <!--
+        Conversaciones de WhatsApp (misión wa-conversaciones-lead): un botón por canal (agente de leads, soporte,
+        Mi WhatsApp) y «Todo junto». Cada uno abre el panel lateral de sólo lectura. Sin la API nueva no se muestra.
+      -->
+      <conversation-channels
+        v-if="opportunity"
+        :opportunity_id="opportunity_id"
+        :refresh_key="activities.length"
+        @cargado="conversation_summary = $event"
+        @abrir="open_conversation"
+      />
+
       <!-- Historial -->
       <section class="pl-ficha__block pl-ficha__block--last">
         <h6 class="pl-ficha__heading">Historial</h6>
@@ -369,6 +381,16 @@
       @registrada="on_call_registered"
     />
 
+    <!-- Panel lateral de la conversación: encima de esta ficha (su z-index sale de stack_level). -->
+    <conversation-sidebar
+      v-if="conversation_canal"
+      :opportunity_id="opportunity_id"
+      :canal="conversation_canal"
+      :resumen="conversation_summary"
+      :stack_level="stack_level"
+      @close="conversation_canal = null"
+    />
+
     <template #footer>
       <div class="d-flex w-100 align-items-center flex-wrap gap-2">
         <button
@@ -411,6 +433,8 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 // 🔴 Compartido con la pestaña Resumen del lead, que es su primer uso: acá se consume tal cual.
 import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
 import CompromisoVigente from '@/components/lead/CompromisoVigente.vue'
+import ConversationChannels from '@/components/pipeline/ConversationChannels.vue'
+import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
 import GrabacionDeLlamada from '@/components/lead/GrabacionDeLlamada.vue'
 import MoveModal from '@/components/pipeline/MoveModal.vue'
 import RegistrarLlamadaModal from '@/components/lead/RegistrarLlamadaModal.vue'
@@ -481,7 +505,7 @@ const ETIQUETAS_DE_ACTIVIDAD = {
  */
 export default {
   name: 'PipelineOpportunityModal',
-  components: { BaseModal, CallSummaryPanel, CompromisoVigente, GrabacionDeLlamada, MoveModal, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
+  components: { BaseModal, CallSummaryPanel, CompromisoVigente, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
   props: {
     /** Visibilidad del modal. */
     show: { type: Boolean, default: true },
@@ -721,7 +745,20 @@ export default {
         llamadas: [],
         /** Cómo llegó el lead si es de otro medio: `{origen_label, referido, contexto}`; null si es un lead común. */
         como_llego: null,
+        /** Canal abierto en el panel lateral de conversaciones de WhatsApp (null = cerrado). */
+        conversation_canal: null,
+        /** Resumen por canal que cargó `ConversationChannels` (lo usa el panel para sus pestañas). */
+        conversation_summary: null,
       }
+    },
+
+    /**
+     * Abre el panel lateral de conversaciones de WhatsApp con el canal elegido.
+     *
+     * @param {string} canal lead, soporte, personal o todo.
+     */
+    open_conversation(canal) {
+      this.conversation_canal = canal
     },
 
     /**
