@@ -6,7 +6,7 @@
     sección no se muestra y no se avisa.
   -->
   <section v-if="resumen" class="pl-ficha__block pl-conv">
-    <h6 class="pl-ficha__heading">Conversaciones de WhatsApp</h6>
+    <h6 class="pl-conv__heading">Conversaciones de WhatsApp</h6>
     <div class="pl-conv__buttons">
       <button
         v-for="button in buttons"
@@ -116,6 +116,16 @@ export default {
 </script>
 
 <style scoped>
+/* Mismo rótulo que los de la ficha (los estilos scoped de OpportunityModal no llegan al interior de este componente). */
+.pl-conv__heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--color-text-secondary);
+  margin-bottom: 0.75rem;
+}
+
 .pl-conv__buttons {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
