@@ -293,6 +293,35 @@ cierto('el botón del tablero recibe refresh_key', coincide(conversacion, /<tabl
 cierto('@registrada de la llamada recarga el botón del tablero', coincide(conversacion, /@registrada="[^"]*tablero_leads_button[^"]*reload\(\)/))
 
 /* ------------------------------------------------------------------------------------------ */
+bloque('CA9b agregar/quitar descartan la respuesta de un lead anterior')
+/** Devuelve el cuerpo del método `nombre() {` del botón (hasta el siguiente método de 4 espacios). */
+function cuerpo_de_metodo(texto, nombre) {
+  if (texto === null) return ''
+  const inicio = texto.search(new RegExp('\\n    ' + nombre + '\\(\\)\\s*\\{'))
+  if (inicio < 0) return ''
+  const resto = texto.slice(inicio + 1)
+  const fin = resto.search(/\n    \/\*\*|\n  \},?\n/)
+  return fin < 0 ? resto : resto.slice(0, fin)
+}
+for (const metodo of ['agregar', 'quitar']) {
+  const c = cuerpo_de_metodo(boton, metodo)
+  cierto(metodo + '(): se encontró el método', c.length > 0)
+  cierto(metodo + '(): captura el lead_id al iniciar', coincide(c, /const\s+(\w+)\s*=\s*this\.lead_id/))
+  const m = c.match(/const\s+(\w+)\s*=\s*this\.lead_id/)
+  const nombre_cap = m ? m[1] : '__sin_captura__'
+  /* El lead actual (self.lead_id) se compara con el capturado ANTES de escribir la tarjeta. */
+  const pos_cmp = c.search(new RegExp('self\\.lead_id[^\\n]*' + nombre_cap + '|' + nombre_cap + '[^\\n]*self\\.lead_id'))
+  const pos_escritura = c.search(/self\.tarjeta\s*=/)
+  cierto(metodo + '(): compara self.lead_id con el capturado antes de escribir self.tarjeta', pos_cmp >= 0 && pos_escritura >= 0 && pos_cmp < pos_escritura)
+  /* Lo que cierra la operación (ocupado = false) también se condiciona al lead vigente. */
+  const pos_fin = c.lastIndexOf('self.ocupado = false')
+  const pos_cmp_fin = c.search(new RegExp('self\\.lead_id[^\\n]*' + nombre_cap + '[\\s\\S]{0,120}self\\.ocupado = false|' + nombre_cap + '[^\\n]*self\\.lead_id[\\s\\S]{0,120}self\\.ocupado = false'))
+  cierto(metodo + '(): el cierre (ocupado = false) también compara el lead capturado', pos_fin >= 0 && pos_cmp_fin >= 0)
+}
+cierto('el watch de lead_id suelta el estado ocupado del lead anterior', coincide(boton, /lead_id\(\)\s*\{[\s\S]{0,200}this\.ocupado\s*=\s*false/))
+cierto('quitar(): usa la tarjeta capturada del lead mostrado en el DELETE', coincide(cuerpo_de_metodo(boton, 'quitar'), /const\s+tarjeta\s*=\s*this\.tarjeta[\s\S]*'\/pipeline-opportunities\/'\s*\+\s*tarjeta\.id/))
+
+/* ------------------------------------------------------------------------------------------ */
 bloque('CA10 sólo leads y closer')
 cierto('Leads.vue sigue usando es_solo_leads', tiene(leads, 'es_solo_leads'))
 cierto('LeadConversationView sigue con solo_lectura', tiene(conversacion, 'solo_lectura'))
