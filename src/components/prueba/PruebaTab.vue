@@ -29,7 +29,9 @@
             <span class="badge" :class="badge_class">{{ badge_label }}</span>
             <span class="small text-muted">{{ texto_vencimiento }}</span>
           </div>
-          <div v-if="prueba.url" class="small">
+          <!-- Link del sistema: el cargado a mano primero, la instancia de prueba debajo (misión ficha-lead-prueba) -->
+          <prueba-link-del-sistema :prueba="prueba" @guardado="al_guardar_algo" />
+          <div v-if="prueba.url && !prueba.lead_id" class="small">
             Sistema:
             <a :href="prueba.url" target="_blank" rel="noopener">{{ prueba.url }}</a>
           </div>
@@ -43,41 +45,13 @@
       </div>
 
       <!-- ============================================================ -->
-      <!-- Los días de prueba, editables. Al guardar se recalcula el     -->
-      <!-- vencimiento desde el inicio de la prueba y se le avisa al ERP -->
-      <!-- (contrato C3). Un sistema viejo sin la ruta queda «a mano».   -->
+      <!-- Días y fecha de fin, editables (editor compartido con la ficha -->
+      <!-- del tablero). Al guardar se recalcula el vencimiento desde el -->
+      <!-- inicio de la prueba y se le avisa al ERP (contrato C3).       -->
       <!-- ============================================================ -->
       <div v-if="prueba.estado !== 'prueba_borrada'" class="card mb-3">
         <div class="card-body">
-          <label class="form-label fw-semibold" :for="input_id">Días de prueba</label>
-          <div class="row g-2 align-items-center">
-            <div class="col-12 col-sm-4 col-md-3">
-              <input
-                :id="input_id"
-                v-model.number="dias"
-                type="number"
-                class="form-control form-control-sm"
-                min="1"
-                :max="prueba.max_dias || 365"
-              />
-            </div>
-            <div class="col-12 col-sm-8 col-md-9 small text-muted">
-              Se cuentan desde el inicio de la prueba ({{ formatear_fecha(prueba.inicio_at) }}). Con más días, una prueba vencida vuelve a estar activa.
-            </div>
-          </div>
-
-          <div v-if="save_error" class="alert alert-danger py-2 small mt-3 mb-0">
-            {{ save_error }}
-          </div>
-          <div v-if="c3_texto" class="small mt-3 mb-0" :class="c3_estado === 'ok' ? 'text-success' : 'text-warning'">
-            {{ c3_texto }}
-          </div>
-
-          <div class="d-flex justify-content-end mt-3">
-            <button type="button" class="btn btn-primary btn-sm" :disabled="saving || !dias_validos" @click="guardar">
-              {{ saving ? 'Guardando...' : 'Guardar días' }}
-            </button>
-          </div>
+          <prueba-vencimiento-editor :prueba="prueba" :ruta="ruta" @guardado="al_guardar_algo" />
         </div>
       </div>
 
@@ -98,6 +72,8 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import PruebaSeguimiento from '@/components/prueba/PruebaSeguimiento.vue'
+import PruebaVencimientoEditor from '@/components/prueba/PruebaVencimientoEditor.vue'
+import PruebaLinkDelSistema from '@/components/prueba/PruebaLinkDelSistema.vue'
 
 /**
  * Solapa «Prueba» de la ficha del cliente y del modal del lead (programa «Prueba gratuita de 7
@@ -111,7 +87,7 @@ import PruebaSeguimiento from '@/components/prueba/PruebaSeguimiento.vue'
  */
 export default {
   name: 'PruebaTab',
-  components: { PruebaSeguimiento },
+  components: { PruebaSeguimiento, PruebaVencimientoEditor, PruebaLinkDelSistema },
   props: {
     record: { type: Object, default: null },
     model_name: { type: String, default: 'client' },
@@ -120,12 +96,7 @@ export default {
     return {
       loading: false,
       load_error: null,
-      save_error: null,
-      saving: false,
       prueba: null,
-      dias: null,
-      c3_estado: null,
-      c3_texto: '',
     }
   },
   computed: {
@@ -137,13 +108,6 @@ export default {
     },
     ruta() {
       return (this.es_lead ? '/lead/' : '/client/') + this.record.id + '/prueba'
-    },
-    input_id() {
-      return 'prueba-dias-' + this.model_name + '-' + (this.record && this.record.id ? this.record.id : 'nuevo')
-    },
-    dias_validos() {
-      const max = this.prueba && this.prueba.max_dias ? this.prueba.max_dias : 365
-      return Number.isInteger(this.dias) && this.dias >= 1 && this.dias <= max
     },
     badge_label() {
       if (!this.prueba) {
@@ -190,6 +154,11 @@ export default {
   },
   mounted() {
     this.cargar()
+    // Si otra parte de la pantalla (la ficha del tablero) cambia la prueba, esta solapa se recarga.
+    window.addEventListener('admin-spa-prueba-actualizada', this.al_prueba_actualizada)
+  },
+  beforeUnmount() {
+    window.removeEventListener('admin-spa-prueba-actualizada', this.al_prueba_actualizada)
   },
   methods: {
     cargar() {
@@ -210,47 +179,35 @@ export default {
           self.loading = false
         })
     },
+    /** Guarda la copia de la prueba que llega del servidor. */
     aplicar(payload) {
       this.prueba = payload || null
-      this.dias = this.prueba && this.prueba.trial_days ? this.prueba.trial_days : null
-      if (payload && payload.c3) {
-        this.c3_estado = payload.c3.estado || null
-        this.c3_texto = this.texto_de_c3(payload.c3)
-      }
     },
-    texto_de_c3(c3) {
-      if (!c3 || !c3.estado) {
-        return ''
-      }
-      if (c3.estado === 'ok') {
-        return 'El sistema del cliente ya tiene el vencimiento nuevo.'
-      }
-      if (c3.estado === 'sin_ruta') {
-        return 'Guardado en el admin. El sistema del cliente todavía no tiene la ruta del vencimiento: lo toma al actualizarse.'
-      }
-      return 'Guardado en el admin, pero no se le pudo avisar al sistema del cliente: ' + (c3.mensaje || c3.estado) + '.'
+    /**
+     * El editor o el link guardaron algo: se actualiza la copia y se avisa al resto de la pantalla.
+     *
+     * @param {Object} payload Respuesta 200 del PUT.
+     */
+    al_guardar_algo(payload) {
+      this.aplicar(payload || {})
+      window.dispatchEvent(new CustomEvent('admin-spa-prueba-actualizada', {
+        detail: { lead_id: this.prueba ? this.prueba.lead_id || null : null, client_id: this.prueba ? this.prueba.client_id || null : null, origen: 'solapa' },
+      }))
     },
-    guardar() {
-      const self = this
-      if (!this.record || !this.record.id || !this.dias_validos) {
+    /**
+     * Otra parte de la pantalla actualizó la prueba: recarga si es la de este registro.
+     *
+     * @param {CustomEvent} evento Detalle `{lead_id, client_id, origen}`.
+     */
+    al_prueba_actualizada(evento) {
+      const detalle = (evento && evento.detail) || {}
+      if (detalle.origen === 'solapa' || !this.record || !this.record.id) {
         return
       }
-      self.saving = true
-      self.save_error = null
-      self.c3_texto = ''
-      api
-        .put(this.ruta, { trial_days: this.dias }, { silent_error: true })
-        .then(function (res) {
-          self.aplicar(res.data || {})
-          self.saving = false
-          window.dispatchEvent(new CustomEvent('admin-spa-toast', {
-            detail: { message: 'Días de prueba guardados.', variant: 'success' },
-          }))
-        })
-        .catch(function (error) {
-          self.save_error = resolve_error_message(error)
-          self.saving = false
-        })
+      const es_mia = this.es_lead ? detalle.lead_id === this.record.id : detalle.client_id === this.record.id
+      if (es_mia) {
+        this.cargar()
+      }
     },
     formatear_fecha(valor) {
       if (!valor) {
