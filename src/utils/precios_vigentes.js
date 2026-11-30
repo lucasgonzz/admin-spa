@@ -83,16 +83,16 @@ function round_to_pesos(valor) {
 }
 
 /**
- * Calcula la mensualidad de un paquete de Agentes: `ganancia + tokens_usd * cotización`, a pesos enteros.
+ * Calcula la mensualidad de un paquete de Agentes: `tokens_usd * cotización * (1 + ganancia/100)`, a pesos enteros.
  * Es la misma fórmula que aplica la API; acá sólo se usa como vista previa mientras se edita.
  *
- * @param {number} profit Ganancia fija por paquete, en pesos.
+ * @param {number} profit_percentage Ganancia sobre los tokens, en porcentaje (hoy 20).
  * @param {number} tokens_usd Tokens del paquete, en USD.
  * @param {number} usd_rate Cotización del dólar (blue, venta), en pesos.
  * @returns {number} Mensualidad en pesos enteros.
  */
-export function calculate_package_fee(profit, tokens_usd, usd_rate) {
-  return round_to_pesos(Number(profit) + Number(tokens_usd) * Number(usd_rate))
+export function calculate_package_fee(profit_percentage, tokens_usd, usd_rate) {
+  return round_to_pesos((Number(tokens_usd) * Number(usd_rate) * (100 + Number(profit_percentage))) / 100)
 }
 
 /**
@@ -125,16 +125,16 @@ export function calculate_three_together_price(list_price, percentage) {
  *
  * @param {Object} agentes Bloque `agentes` del contrato.
  * @returns {Array<{clave: string, mensualidad: (number|null)}>} Un elemento por paquete; la mensualidad es
- *   null si falta la cotización, la ganancia o los tokens (no se inventa un número).
+ *   null si falta la cotización, el porcentaje de ganancia o los tokens (no se inventa un número).
  */
 export function preview_agent_packages(agentes) {
   const bloque = agentes || {}
   const cotizacion = (bloque.cotizacion_usd || {}).valor
   return (bloque.paquetes || []).map(function (paquete) {
-    const incompleto = is_missing_number(cotizacion) || is_missing_number(bloque.ganancia_por_paquete) || is_missing_number(paquete.tokens_usd)
+    const incompleto = is_missing_number(cotizacion) || is_missing_number(bloque.ganancia_porcentaje) || is_missing_number(paquete.tokens_usd)
     return {
       clave: paquete.clave,
-      mensualidad: incompleto ? null : calculate_package_fee(bloque.ganancia_por_paquete, paquete.tokens_usd, cotizacion),
+      mensualidad: incompleto ? null : calculate_package_fee(bloque.ganancia_porcentaje, paquete.tokens_usd, cotizacion),
     }
   })
 }
@@ -490,7 +490,8 @@ export function validate_precios(precios) {
   if (!is_valid_iso_date(cotizacion.fecha)) {
     errores['agentes.cotizacion_usd.fecha'] = 'Elegí una fecha válida (día/mes/año).'
   }
-  check('agentes.ganancia_por_paquete', agentes.ganancia_por_paquete, 0, MAX_MONTO, 2)
+  /* Ganancia sobre los tokens: porcentaje de 0 a 1000, con hasta 2 decimales. */
+  check('agentes.ganancia_porcentaje', agentes.ganancia_porcentaje, 0, 1000, 2)
   check('agentes.aviso_consumo_porcentaje', agentes.aviso_consumo_porcentaje, 1, 100, 0)
   ;(agentes.paquetes || []).forEach(function (paquete) {
     check_text('agentes.paquetes.' + paquete.clave + '.nombre', paquete.nombre, MAX_TEXTO_NOMBRE)
@@ -541,7 +542,7 @@ export function list_field_error_keys(precios) {
     'agentes.cotizacion_usd.valor',
     'agentes.cotizacion_usd.referencia',
     'agentes.cotizacion_usd.fecha',
-    'agentes.ganancia_por_paquete',
+    'agentes.ganancia_porcentaje',
     'agentes.aviso_consumo_porcentaje',
     'implementaciones.anticipo_porcentaje',
     'implementaciones.tres_juntos.descuento_porcentaje',

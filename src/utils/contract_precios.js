@@ -15,7 +15,7 @@ export const PLANES_GESTION = [
   { clave: 'inicial', nombre: 'Inicial', desde: 0, limite: 100, abono: 55900, usuarios: 1, excedente: 760 },
   { clave: 'intermedio', nombre: 'Intermedio', desde: 101, limite: 250, abono: 85400, usuarios: 2, excedente: 570 },
   { clave: 'plus', nombre: 'Plus', desde: 251, limite: 500, abono: 199400, usuarios: 2, excedente: 190 },
-  { clave: 'empresa', nombre: 'Empresa', desde: 501, limite: 3000, abono: 263000, usuarios: 3, excedente: 76 },
+  { clave: 'empresa', nombre: 'Empresa', desde: 501, limite: 3000, abono: 182700, usuarios: 3, excedente: 76 },
   { clave: 'a_medida', nombre: 'A medida', desde: 3001, limite: null, abono: null, usuarios: 3, excedente: null },
 ]
 
