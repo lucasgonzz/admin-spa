@@ -140,25 +140,16 @@
           <i v-else class="bi bi-lightning-charge" aria-hidden="true" />
         </button>
 
-        <!-- Ofrecer/agendar demo: fuerza el turno hacia la demo, sin esperar sugerencia -->
-        <button
+        <!-- Agregar o quitar al lead del tablero de Leads del pipeline (misión leads-estilo-soporte).
+             Lleva el lugar del viejo «Ofrecer/agendar demo». Oculto para «Sólo Leads»: el back le da
+             403 a las tres llamadas que usa. -->
+        <tablero-leads-button
           v-if="!solo_lectura"
-          type="button"
-          class="icon-btn"
-          :class="can_offer_demo ? 'text-primary' : 'text-muted'"
-          :title="offer_demo_button_title"
-          aria-label="Ofrecer o agendar la demo de este lead"
-          :disabled="!can_offer_demo"
-          @click="on_offer_demo"
-        >
-          <span
-            v-if="ai_suggestion_request_loading"
-            class="spinner-border spinner-border-sm"
-            role="status"
-            aria-hidden="true"
-          />
-          <i v-else class="bi bi-calendar-heart" aria-hidden="true" />
-        </button>
+          ref="tablero_leads_button"
+          :lead_id="effective_record ? effective_record.id : null"
+          :lead_name="lead_name"
+          :refresh_key="effective_record ? String(effective_record.status || '') : ''"
+        />
 
         <!-- Programar envío: deja un mensaje listo para salir a una fecha y hora futuras -->
         <button
@@ -222,17 +213,20 @@
           <i v-else class="bi bi-shield-check" aria-hidden="true" />
         </button>
 
-      </div>
-    </div>
+        <!-- Cerrar la conversación (sólo cuando la vista de Leads lo pide con `show_close`): vuelve al
+             resumen de la derecha, igual que Escape. -->
+        <button
+          v-if="show_close"
+          type="button"
+          class="icon-btn text-muted"
+          title="Cerrar conversación"
+          aria-label="Cerrar conversación"
+          @click="$emit('close')"
+        >
+          <i class="bi bi-x-lg" aria-hidden="true" />
+        </button>
 
-    <!-- Aviso breve: había una sugerencia sin aprobar cuando se usó "Ofrecer/agendar demo".
-         No bloquea (decisión de Lucas, 8/9/2026) -- solo informa; se limpia solo. -->
-    <div
-      v-if="offer_demo_notice"
-      class="alert alert-warning py-1 px-3 small mb-0 rounded-0 border-start-0 border-end-0"
-      role="status"
-    >
-      {{ offer_demo_notice }}
+      </div>
     </div>
 
     <!-- ====================================================
@@ -627,7 +621,7 @@
     :lead_id="effective_record.id"
     :lead_name="lead_name"
     @close="llamada_modal_visible = false"
-    @registrada="llamada_modal_visible = false"
+    @registrada="llamada_modal_visible = false; $refs.tablero_leads_button && $refs.tablero_leads_button.reload()"
   />
 
   <!-- Editor de anotaciones sobre imagen (pegada o adjunta) antes de enviarla al lead -->
@@ -648,6 +642,7 @@ import ScheduledMessageBubble from '@/components/lead/conversation/ScheduledMess
 import TemplatePickerModal from '@/components/lead/conversation/TemplatePickerModal.vue'
 import ScheduleMessageModal from '@/components/lead/conversation/ScheduleMessageModal.vue'
 import RegistrarLlamadaModal from '@/components/lead/RegistrarLlamadaModal.vue'
+import TableroLeadsButton from '@/components/lead/conversation/TableroLeadsButton.vue'
 import ImageAnnotationEditor from '@/components/common/ImageAnnotationEditor.vue'
 import api from '@/utils/axios'
 import { es_solo_leads } from '@/utils/solo_leads'
@@ -698,6 +693,7 @@ export default {
     TemplatePickerModal,
     ScheduleMessageModal,
     RegistrarLlamadaModal,
+    TableroLeadsButton,
     ImageAnnotationEditor,
   },
   mixins: [lead_conversation_date_dividers, conversation_scroll_behavior, audio_recorder_button],
@@ -710,8 +706,10 @@ export default {
    * directo al store y hoy no lo emite. Se declara igual (17/10/2026) porque la raíz del template
    * es un fragmento (la vista más los modales hermanos) y un listener no declarado sobre un
    * fragmento hace que Vue avise en consola en cada render del sidebar.
+   *
+   * close: clic en el ✕ del header (sólo si el padre pasa `show_close`, como hace la vista de Leads).
    */
-  emits: ['open-lead-modal', 'record-updated'],
+  emits: ['open-lead-modal', 'record-updated', 'close'],
 
   props: {
     /**
@@ -722,6 +720,17 @@ export default {
     lead_record_prop: {
       type: Object,
       default: null,
+    },
+
+    /**
+     * true muestra el botón ✕ del header, que emite `close`. Lo pasa la vista de Leads (la
+     * conversación abierta a la derecha de la lista); el closer y la ruta de teléfono no lo usan.
+     *
+     * @type {Boolean}
+     */
+    show_close: {
+      type: Boolean,
+      default: false,
     },
   },
 
@@ -835,12 +844,6 @@ export default {
 
       /** Timer para resetear el feedback del botón de exportación. */
       export_conversation_feedback_timer: null,
-
-      /** Texto del aviso breve tras "Ofrecer/agendar demo" (vacío = sin aviso). */
-      offer_demo_notice: '',
-
-      /** Timer que limpia offer_demo_notice solo. */
-      offer_demo_notice_timer: null,
 
       /** true mientras se envía el audio al backend. */
       enviando_audio: false,
@@ -1343,46 +1346,6 @@ export default {
     },
 
     /**
-     * true si se puede usar el botón "Ofrecer/agendar demo".
-     *
-     * A propósito más laxo que can_request_ai_suggestion: no exige mensajes del lead sin
-     * responder (es el caso de uso -- el operador ya respondió otra cosa y ahora quiere avanzar
-     * la demo aparte) ni un mínimo de mensajes entrantes. Solo mira que el lead exista, que no
-     * haya otra operación de IA en curso para él, y que no esté en un estado terminal.
-     *
-     * @returns {boolean}
-     */
-    can_offer_demo() {
-      if (!this.effective_record || !this.effective_record.id) {
-        return false
-      }
-      if (this.ai_suggestion_request_loading) {
-        return false
-      }
-      const status = this.effective_record.status
-      if (status === 'cerrado_ganado' || status === 'cerrado_perdido') {
-        return false
-      }
-      return true
-    },
-
-    /**
-     * Tooltip del botón "Ofrecer/agendar demo" según el estado actual.
-     *
-     * @returns {string}
-     */
-    offer_demo_button_title() {
-      if (this.ai_suggestion_request_loading) {
-        return 'Consultando a Claude…'
-      }
-      const status = this.effective_record ? this.effective_record.status : ''
-      if (status === 'cerrado_ganado' || status === 'cerrado_perdido') {
-        return 'La demo no aplica a un lead cerrado.'
-      }
-      return 'Ofrecer la demo, o agendarla y mandar el link si el lead ya aceptó un horario.'
-    },
-
-    /**
      * Momento en que vence la ventana de mensajería libre de WhatsApp: último inbound del
      * lead con status 'enviado' + 24hs. 0 si el lead nunca escribió (ventana cerrada).
      *
@@ -1762,10 +1725,6 @@ export default {
     if (this.export_conversation_feedback_timer) {
       clearTimeout(this.export_conversation_feedback_timer)
       this.export_conversation_feedback_timer = null
-    }
-    if (this.offer_demo_notice_timer) {
-      clearTimeout(this.offer_demo_notice_timer)
-      this.offer_demo_notice_timer = null
     }
     /* Liberar el micrófono si la vista se destruye mientras graba: lo hace el
        beforeUnmount del mixin audio_recorder_button (en Vue 3 corren los dos,
@@ -2883,44 +2842,6 @@ export default {
           self.on_record_updated(model)
           self.schedule_scroll_to_bottom()
           self.sync_countdown_clock()
-        })
-        .catch(function () {
-          /* ai_error queda en store por si otro flujo lo necesita. */
-        })
-    },
-
-    /**
-     * Botón "Ofrecer/agendar demo": fuerza el turno hacia la demo sin esperar a que haya un
-     * mensaje del lead sin responder. Si ya había una sugerencia pendiente, no bloquea -- el
-     * backend le apaga el auto-envío de respaldo (no se le puede escapar un WhatsApp viejo al
-     * lead) y acá se avisa con un banner breve (offer_demo_notice) para que el operador sepa que
-     * quedó una sugerencia vieja en la conversación, revisable a mano si hace falta.
-     *
-     * @returns {void}
-     */
-    on_offer_demo() {
-      const self = this
-      const rec = this.effective_record
-      if (!rec || !rec.id || !this.can_offer_demo) {
-        return
-      }
-      this.$store
-        .dispatch('lead/offer_demo', rec.id)
-        .then(function (result) {
-          self.ai_auto_consult_cancelled = false
-          self.on_record_updated(result.model)
-          self.schedule_scroll_to_bottom()
-          self.sync_countdown_clock()
-          if (result.habia_sugerencia_pendiente) {
-            self.offer_demo_notice = 'Había una sugerencia sin aprobar de este lead — se canceló su envío automático, quedó en la conversación por si querés revisarla igual.'
-            if (self.offer_demo_notice_timer) {
-              clearTimeout(self.offer_demo_notice_timer)
-            }
-            self.offer_demo_notice_timer = setTimeout(function () {
-              self.offer_demo_notice = ''
-              self.offer_demo_notice_timer = null
-            }, 8000)
-          }
         })
         .catch(function () {
           /* ai_error queda en store por si otro flujo lo necesita. */
