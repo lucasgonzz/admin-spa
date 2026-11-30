@@ -104,6 +104,9 @@
               <div v-else-if="estado_bloqueo === 'version_anterior'" class="form-text small text-warning-emphasis">
                 Ya se envió, pero el sistema de este cliente tiene una versión anterior que no aplica el bloqueo: se aplica cuando instale la versión nueva.
               </div>
+              <div v-else-if="estado_bloqueo === 'no_aplicado'" class="form-text small text-danger">
+                Se envió, pero el sistema del cliente no aplicó el bloqueo: revisá que tenga cargada la clave de admin y que esté migrado. No se arregla con una actualización.
+              </div>
               <div v-else-if="!form.bloquear_sistema && bloqueo_en_cliente === true" class="form-text small text-warning-emphasis">
                 El cliente sigue bloqueado: para restablecerlo guardá y presioná «Enviar al sistema del cliente».
               </div>

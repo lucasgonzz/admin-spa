@@ -296,7 +296,8 @@ export function armar_payload_de_guardado(form) {
  *  - 'ninguno': no se pidió bloquear (o no hay nada que decir).
  *  - 'confirmado': el cliente confirmó que está bloqueado.
  *  - 'falta_enviar': se pidió bloquear y todavía no se envió (nunca, o el bloqueo figura entre los cambios sin enviar).
- *  - 'version_anterior': ya se envió, no queda nada pendiente y el cliente no lo confirmó: su versión no aplica el bloqueo.
+ *  - 'version_anterior': ya se envió, nada pendiente y el cliente no confirma nada (null): su versión no conoce el bloqueo.
+ *  - 'no_aplicado': ya se envió, nada pendiente y el cliente respondió que NO lo aplicó (false): actualizar no lo arregla.
  * @param {boolean} bloquear Valor del check «Bloquear sistema» guardado.
  * @param {boolean|null} bloqueo_en_cliente Lo que confirmó el último envío aplicado (null = no confirmó).
  * @param {string[]} cambios_sin_enviar Claves guardadas que difieren de lo enviado.
@@ -314,5 +315,9 @@ export function estado_del_bloqueo(bloquear, bloqueo_en_cliente, cambios_sin_env
 	if (!ultimo_envio || pendientes.indexOf('bloquear_sistema') !== -1) {
 		return 'falta_enviar'
 	}
-	return pendientes.length === 0 ? 'version_anterior' : 'falta_enviar'
+	if (pendientes.length !== 0) {
+		return 'falta_enviar'
+	}
+	// false = el sistema del cliente (versión nueva) respondió y no aplicó el bloqueo; null = no confirma nada (versión anterior).
+	return bloqueo_en_cliente === false ? 'no_aplicado' : 'version_anterior'
 }
