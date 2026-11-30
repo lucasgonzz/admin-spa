@@ -3,8 +3,8 @@
     <h3 class="h6 mb-2">Agentes de IA (un solo paquete, mensualidad por tokens)</h3>
     <p class="text-muted small mb-2">
       Agentes es un solo producto: incluye siempre el agente de WhatsApp. Lo que cambia es el paquete de
-      tokens. La mensualidad de cada paquete es la ganancia fija más los tokens en dólares cotizados al blue;
-      se calcula sola y es de sólo lectura.
+      tokens. La mensualidad de cada paquete son los tokens en dólares cotizados al blue más un porcentaje de ganancia
+      sobre esos tokens (hoy 20 %); se calcula sola y es de sólo lectura.
     </p>
 
     <!-- Textos que lee Martín y la landing: qué incluye y para qué sirven los tokens. -->
@@ -37,7 +37,7 @@
       </div>
     </div>
 
-    <!-- Cotización del dólar, ganancia fija y aviso de consumo. -->
+    <!-- Cotización del dólar, ganancia sobre los tokens y aviso de consumo. -->
     <div class="row g-2 mb-2">
       <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="precios_agentes_cotizacion_valor">Cotización del dólar</label>
@@ -82,21 +82,22 @@
         <div class="invalid-feedback d-block">{{ errors['agentes.cotizacion_usd.fecha'] }}</div>
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <label class="form-label small" for="precios_agentes_ganancia">Ganancia fija por paquete</label>
+        <label class="form-label small" for="precios_agentes_ganancia">Ganancia sobre los tokens (%)</label>
         <div class="input-group input-group-sm flex-nowrap">
-          <span class="input-group-text">$</span>
           <input
             id="precios_agentes_ganancia"
-            v-model.number="precios.agentes.ganancia_por_paquete"
+            v-model.number="precios.agentes.ganancia_porcentaje"
             type="number"
             min="0"
+            max="1000"
             step="0.01"
             class="form-control text-end"
-            :class="{ 'is-invalid': errors['agentes.ganancia_por_paquete'] }"
+            :class="{ 'is-invalid': errors['agentes.ganancia_porcentaje'] }"
             :disabled="disabled"
           />
+          <span class="input-group-text">%</span>
         </div>
-        <div class="invalid-feedback d-block">{{ errors['agentes.ganancia_por_paquete'] }}</div>
+        <div class="invalid-feedback d-block">{{ errors['agentes.ganancia_porcentaje'] }}</div>
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="precios_agentes_aviso">Aviso de consumo (% de los tokens)</label>
@@ -158,7 +159,7 @@
               </div>
               <div class="invalid-feedback d-block">{{ errors['agentes.paquetes.' + paquete.clave + '.tokens_usd'] }}</div>
             </td>
-            <!-- Calculado: ganancia + USD × cotización. Sólo lectura, en gris. -->
+            <!-- Calculado: USD × cotización × (1 + ganancia %). Sólo lectura, en gris. -->
             <td class="text-end text-muted precios-calculado">{{ monthly_fee_label(paquete) }}</td>
           </tr>
         </tbody>
@@ -174,7 +175,7 @@
 import { format_pesos, preview_agent_packages } from '@/utils/precios_vigentes'
 
 /**
- * Bloque de Agentes de IA: cotización del dólar, ganancia fija, aviso de consumo, textos y tabla de los
+ * Bloque de Agentes de IA: cotización del dólar, ganancia porcentual, aviso de consumo, textos y tabla de los
  * tres paquetes de tokens (inicial, pro y max) con su mensualidad calculada.
  *
  * Subcomponente de «Precios vigentes»: edita en el lugar el contrato que le pasa el orquestador. La
@@ -222,7 +223,7 @@ export default {
      * Texto de la mensualidad de un paquete.
      *
      * @param {{clave: string}} paquete Paquete de Agentes.
-     * @returns {string} Importe en pesos por mes, o «—» si falta la cotización, la ganancia o los tokens.
+     * @returns {string} Importe en pesos por mes, o «—» si falta la cotización, el porcentaje de ganancia o los tokens.
      */
     monthly_fee_label(paquete) {
       const mensualidad = this.monthly_fees[paquete.clave]

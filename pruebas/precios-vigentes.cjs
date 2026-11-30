@@ -13,7 +13,7 @@
          0-200 / 150-600 no lo es (el backend igual responde 422, pero la pantalla no deja guardar);
        - el formato de pesos («$628.400», «$89,56») y de dólares («USD 0,0618»).
        - AJUSTE «oferta simple» (21/11/2026): vista previa de la mensualidad de Agentes
-         (30000 + 10 × 1675 = 46750; con 1700: 47000 / 81000 / 149000), de los tres juntos
+         (10 × 1675 × 1,2 = 20100; con 1700: 20400 / 61200 / 142800), de los tres juntos
          (1885200 → 1319640 con 30 %; 1413900 con 25 %), anticipo de los tres juntos (659820) y la
          validación espejo de los 422 del servidor, con las MISMAS claves.
     2. Que la pantalla exista y esté registrada: los seis componentes de la carpeta
@@ -82,7 +82,7 @@ if (texto !== null) {
   /* ---- El abono con el descuento de bienvenida ---- */
   igual('Inicial con 50 % de descuento', modulo.calculate_discounted_fee(55900, 50), 27950)
   igual('Intermedio con 50 % de descuento', modulo.calculate_discounted_fee(85400, 50), 42700)
-  igual('Empresa con 50 % de descuento', modulo.calculate_discounted_fee(263000, 50), 131500)
+  igual('Empresa con 50 % de descuento', modulo.calculate_discounted_fee(182700, 50), 91350)
   igual('Intermedio a 86000 con 50 %', modulo.calculate_discounted_fee(86000, 50), 43000)
   igual('sin descuento (0 %) queda el abono entero', modulo.calculate_discounted_fee(60000, 0), 60000)
 
@@ -164,22 +164,22 @@ if (texto !== null) {
         planes: [
           { clave: 'inicial', nombre: 'Inicial', desde: 0, hasta: 200, usuarios: 1, abono: 55900, excedente: 760 },
           { clave: 'intermedio', nombre: 'Intermedio', desde: 201, hasta: 600, usuarios: 2, abono: 85400, excedente: 570 },
-          { clave: 'empresa', nombre: 'Empresa', desde: 601, hasta: null, usuarios: 3, abono: 263000, excedente: null },
+          { clave: 'empresa', nombre: 'Empresa', desde: 601, hasta: null, usuarios: 3, abono: 182700, excedente: null },
         ],
-        usuario_extra: 30400,
+        usuario_extra: 19000,
         descuento_bienvenida: { porcentaje: 50, meses: 3 },
       },
-      tienda: { mensualidad: 44900 },
+      tienda: { mensualidad: 24900 },
       agentes: {
         incluye: 'Agente de WhatsApp con la migración o configuración inicial del número',
         uso_de_tokens: 'Hacerle preguntas y pedirle cosas a los agentes, y generar imágenes para el negocio',
         cotizacion_usd: { valor: 1675, referencia: 'Dólar blue, venta', fecha: '2026-11-20' },
-        ganancia_por_paquete: 30000,
+        ganancia_porcentaje: 20,
         aviso_consumo_porcentaje: 80,
         paquetes: [
-          { clave: 'inicial', nombre: 'Inicial', tokens_usd: 10, mensualidad: 46750 },
-          { clave: 'pro', nombre: 'Pro', tokens_usd: 30, mensualidad: 80250 },
-          { clave: 'max', nombre: 'Max', tokens_usd: 70, mensualidad: 147250 },
+          { clave: 'inicial', nombre: 'Inicial', tokens_usd: 10, mensualidad: 20100 },
+          { clave: 'pro', nombre: 'Pro', tokens_usd: 30, mensualidad: 60300 },
+          { clave: 'max', nombre: 'Max', tokens_usd: 70, mensualidad: 140700 },
         ],
       },
       implementaciones: {
@@ -322,8 +322,8 @@ if (texto !== null) {
   fecha_ayer.agentes.cotizacion_usd.fecha = 'ayer'
   igual('fecha de cotización «ayer» es inválida: agentes.cotizacion_usd.fecha', claves_de(fecha_ayer), ['agentes.cotizacion_usd.fecha'])
   const ganancia_neg = contrato_base()
-  ganancia_neg.agentes.ganancia_por_paquete = -1
-  igual('ganancia negativa es inválida', claves_de(ganancia_neg), ['agentes.ganancia_por_paquete'])
+  ganancia_neg.agentes.ganancia_porcentaje = -1
+  igual('ganancia negativa es inválida', claves_de(ganancia_neg), ['agentes.ganancia_porcentaje'])
   const textos = contrato_base()
   textos.agentes.incluye = ''
   textos.agentes.uso_de_tokens = 'x'.repeat(301)
@@ -353,20 +353,20 @@ if (texto !== null) {
     return Array.isArray(valor) ? valor : []
   }
 
-  igual('mensualidad Inicial: 30000 + 10 × 1675 = 46750', via('calculate_package_fee', [30000, 10, 1675]), 46750)
-  igual('mensualidad Pro: 30000 + 30 × 1675 = 80250', via('calculate_package_fee', [30000, 30, 1675]), 80250)
-  igual('mensualidad Max: 30000 + 70 × 1675 = 147250', via('calculate_package_fee', [30000, 70, 1675]), 147250)
-  igual('con el blue en 1700: Inicial 47000', via('calculate_package_fee', [30000, 10, 1700]), 47000)
-  igual('con el blue en 1700: Pro 81000', via('calculate_package_fee', [30000, 30, 1700]), 81000)
-  igual('con el blue en 1700: Max 149000', via('calculate_package_fee', [30000, 70, 1700]), 149000)
-  igual('la mensualidad se redondea a pesos enteros', via('calculate_package_fee', [30000, 2.5, 1675.5]), 34189)
-  igual('los paquetes del contrato por defecto dan 46750 / 80250 / 147250',
+  igual('mensualidad Inicial: 10 × 1675 × 1,2 = 20100', via('calculate_package_fee', [20, 10, 1675]), 20100)
+  igual('mensualidad Pro: 30 × 1675 × 1,2 = 60300', via('calculate_package_fee', [20, 30, 1675]), 60300)
+  igual('mensualidad Max: 70 × 1675 × 1,2 = 140700', via('calculate_package_fee', [20, 70, 1675]), 140700)
+  igual('con el blue en 1700: Inicial 20400', via('calculate_package_fee', [20, 10, 1700]), 20400)
+  igual('con el blue en 1700: Pro 61200', via('calculate_package_fee', [20, 30, 1700]), 61200)
+  igual('con el blue en 1700: Max 142800', via('calculate_package_fee', [20, 70, 1700]), 142800)
+  igual('la mensualidad se redondea a pesos enteros', via('calculate_package_fee', [20, 2.5, 1675.5]), 5027)
+  igual('los paquetes del contrato por defecto dan 20100 / 60300 / 140700',
     lista(via('preview_agent_packages', [contrato_base().agentes])).map(function (p) { return [p.clave, p.mensualidad] }),
-    [['inicial', 46750], ['pro', 80250], ['max', 147250]])
+    [['inicial', 20100], ['pro', 60300], ['max', 140700]])
   const agentes_1700 = contrato_base().agentes
   agentes_1700.cotizacion_usd.valor = 1700
-  igual('los paquetes con la cotización en 1700 dan 47000 / 81000 / 149000',
-    lista(via('preview_agent_packages', [agentes_1700])).map(function (p) { return p.mensualidad }), [47000, 81000, 149000])
+  igual('los paquetes con la cotización en 1700 dan 20400 / 61200 / 142800',
+    lista(via('preview_agent_packages', [agentes_1700])).map(function (p) { return p.mensualidad }), [20400, 61200, 142800])
   const agentes_incompletos = contrato_base().agentes
   agentes_incompletos.cotizacion_usd.valor = ''
   igual('con la cotización vacía la vista previa no inventa números',
@@ -463,7 +463,7 @@ if (texto !== null) {
     /precios\.agentes\.cotizacion_usd\.valor/.test(vista_agentes) && /precios\.agentes\.cotizacion_usd\.referencia/.test(vista_agentes)
     && /precios\.agentes\.cotizacion_usd\.fecha/.test(vista_agentes) && /type="date"/.test(vista_agentes))
   cierto('Agentes.vue edita ganancia, aviso de consumo y los dos textos',
-    /precios\.agentes\.ganancia_por_paquete/.test(vista_agentes) && /precios\.agentes\.aviso_consumo_porcentaje/.test(vista_agentes)
+    /precios\.agentes\.ganancia_porcentaje/.test(vista_agentes) && /precios\.agentes\.aviso_consumo_porcentaje/.test(vista_agentes)
     && /precios\.agentes\.incluye/.test(vista_agentes) && /precios\.agentes\.uso_de_tokens/.test(vista_agentes))
   cierto('Agentes.vue edita nombre y USD de cada paquete y recorre precios.agentes.paquetes',
     /precios\.agentes\.paquetes/.test(vista_agentes) && /paquete\.tokens_usd/.test(vista_agentes) && /paquete\.nombre/.test(vista_agentes))

@@ -264,6 +264,9 @@ function fila_cuenta_sin_responder(row) {
  * Ordena las filas de chat con EL MISMO criterio que el servidor, como WhatsApp (22/10/2026):
  * fijados primero (el fijado más reciente arriba) y después por último mensaje descendente. El rojo
  * y el amarillo se pintan pero NO reordenan (hasta el 21/10 los chats con atención flotaban arriba).
+ * Excepción (Lucas, 29/11/2026): el lead ESCALADO (pidió hablar con una persona u otra escalada) va
+ * primero de todo, antes de los fijados; entre escalados manda el último mensaje. Una fila sin la
+ * clave `escalado` (api vieja) cuenta como no escalada.
  *
  * Existe para que un refresco puntual de UNA fila (Pusher, fijar, marcar leído) la acomode donde
  * corresponde en vez de dejarla donde estaba hasta la próxima carga completa. No inventa un orden
@@ -275,6 +278,20 @@ function fila_cuenta_sin_responder(row) {
 function ordenar_chats(rows) {
   const copia = (rows || []).slice()
   copia.sort(function (a, b) {
+    // Escalados primero: la fila escalada pasa por delante de cualquier fijado.
+    const a_esc = a.escalado === true ? 1 : 0
+    const b_esc = b.escalado === true ? 1 : 0
+    if (a_esc !== b_esc) {
+      return b_esc - a_esc
+    }
+    if (a_esc && b_esc) {
+      const a_last_esc = a.last_message_at ? String(a.last_message_at) : ''
+      const b_last_esc = b.last_message_at ? String(b.last_message_at) : ''
+      if (a_last_esc !== b_last_esc) {
+        return b_last_esc.localeCompare(a_last_esc)
+      }
+      return (b.id || 0) - (a.id || 0)
+    }
     const a_pin = a.pinned_at ? 1 : 0
     const b_pin = b.pinned_at ? 1 : 0
     if (a_pin !== b_pin) {
