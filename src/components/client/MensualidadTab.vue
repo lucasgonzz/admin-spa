@@ -98,8 +98,11 @@
               <div class="form-text small">
                 Al guardar y enviar al sistema del cliente, ningún usuario puede ingresar: ven un cartel para contactarse con administración.
               </div>
-              <div v-if="form.bloquear_sistema && bloqueo_en_cliente !== true" class="form-text small text-warning-emphasis">
+              <div v-if="estado_bloqueo === 'falta_enviar'" class="form-text small text-warning-emphasis">
                 El bloqueo está guardado pero todavía no se aplicó en el sistema del cliente: falta «Enviar al sistema del cliente».
+              </div>
+              <div v-else-if="estado_bloqueo === 'version_anterior'" class="form-text small text-warning-emphasis">
+                Ya se envió, pero el sistema de este cliente tiene una versión anterior que no aplica el bloqueo: se aplica cuando instale la versión nueva.
               </div>
               <div v-else-if="!form.bloquear_sistema && bloqueo_en_cliente === true" class="form-text small text-warning-emphasis">
                 El cliente sigue bloqueado: para restablecerlo guardá y presioná «Enviar al sistema del cliente».
@@ -134,11 +137,13 @@
               <div class="row g-2 precios-vigentes">
                 <div class="col-6 col-md">
                   <div class="text-muted small">Plan</div>
-                  <div class="fw-semibold">${{ format_numero(form.precio_plan) }}</div>
+                  <div v-if="form.precio_plan === null" class="text-muted small fst-italic">Sin precio cargado</div>
+                  <div v-else class="fw-semibold">${{ format_numero(form.precio_plan) }}</div>
                 </div>
                 <div class="col-6 col-md">
                   <div class="text-muted small">Por cuenta</div>
-                  <div class="fw-semibold">${{ format_numero(form.precio_por_cuenta) }}</div>
+                  <div v-if="form.precio_por_cuenta === null" class="text-muted small fst-italic">Sin precio cargado</div>
+                  <div v-else class="fw-semibold">${{ format_numero(form.precio_por_cuenta) }}</div>
                 </div>
                 <div class="col-4 col-md">
                   <div class="text-muted small">Ecommerce</div>
@@ -897,8 +902,10 @@ import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadg
    sin hora (`YYYY-MM-DD`), que con `new Date()` en UTC-3 corren un día. */
 import {
   campos_sin_guardar,
+  armar_payload_de_guardado,
   deshabilita_sincronizacion,
   diferencias_con_el_sistema,
+  estado_del_bloqueo,
   etiqueta_de_campo,
   fecha_hora_corta,
   texto_del_motivo,
@@ -1082,6 +1089,13 @@ export default {
     }
   },
   computed: {
+    /**
+     * Situación del bloqueo respecto del sistema del cliente (ver estado_del_bloqueo): decide qué aviso se muestra.
+     * @returns {string}
+     */
+    estado_bloqueo() {
+      return estado_del_bloqueo(this.form.bloquear_sistema, this.bloqueo_en_cliente, this.cambios_sin_enviar, this.ultimo_envio)
+    },
     /**
      * Campos enviables que el form cambió y todavía no se guardaron (para avisar antes de enviar).
      * @returns {string[]}
@@ -1697,8 +1711,9 @@ export default {
         payment_expired_at: snapshot.payment_expired_at ? String(snapshot.payment_expired_at).slice(0, 10) : '',
         /* Primer mes que se cobra: el backend guarda un date (YYYY-MM-01); el input type=month quiere YYYY-MM. */
         mensualidad_inicio: snapshot.mensualidad_inicio ? String(snapshot.mensualidad_inicio).slice(0, 7) : '',
-        precio_plan: Number(snapshot.precio_plan || 0),
-        precio_por_cuenta: Number(snapshot.precio_por_cuenta || 0),
+        // Un precio sin cargar queda null (no se convierte en 0): es sólo de lectura y no viaja al guardar.
+        precio_plan: snapshot.precio_plan !== null && snapshot.precio_plan !== undefined ? Number(snapshot.precio_plan) : null,
+        precio_por_cuenta: snapshot.precio_por_cuenta !== null && snapshot.precio_por_cuenta !== undefined ? Number(snapshot.precio_por_cuenta) : null,
         cantidad_empleados: Number(snapshot.cantidad_empleados || 0),
         tiene_ecommerce: !!snapshot.tiene_ecommerce,
         tiene_mercado_libre: !!snapshot.tiene_mercado_libre,
@@ -1744,8 +1759,8 @@ export default {
       const opcional = function (valor) {
         return valor !== null && valor !== undefined ? Number(valor) : null
       }
-      this.form.precio_plan = Number(snapshot.precio_plan || 0)
-      this.form.precio_por_cuenta = Number(snapshot.precio_por_cuenta || 0)
+      this.form.precio_plan = opcional(snapshot.precio_plan)
+      this.form.precio_por_cuenta = opcional(snapshot.precio_por_cuenta)
       this.form.precio_ecommerce = opcional(snapshot.precio_ecommerce)
       this.form.precio_mercado_libre = opcional(snapshot.precio_mercado_libre)
       this.form.precio_tienda_nube = opcional(snapshot.precio_tienda_nube)
@@ -1763,17 +1778,16 @@ export default {
       }
     },
     /**
-     * Cuerpo del PUT de mensualidad: el form tal cual, con `mensualidad_inicio` convertido de
+     * Cuerpo del PUT de mensualidad: el form sin precios ni cantidad de empleados, con `mensualidad_inicio` convertido de
      * `YYYY-MM` (input type=month) a `YYYY-MM-01` (date del backend), o null si está vacío.
      * @returns {Object}
      */
     armar_payload_mensualidad() {
-      const payload = Object.assign({}, this.form, {
+      // Sin precios ni cantidad de empleados (ver armar_payload_de_guardado): los precios cambian sólo con una
+      // «actualización de precios» y los empleados vienen del sistema del cliente.
+      return armar_payload_de_guardado(Object.assign({}, this.form, {
         mensualidad_inicio: this.form.mensualidad_inicio ? primer_dia_de(this.form.mensualidad_inicio) : null,
-      })
-      // La cantidad de empleados es un dato del sistema del cliente (sólo lectura): no se manda.
-      delete payload.cantidad_empleados
-      return payload
+      }))
     },
     /**
      * Suma o resta un mes a `form.payment_expired_at`, cuidando el overflow

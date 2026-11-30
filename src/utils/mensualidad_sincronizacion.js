@@ -125,6 +125,10 @@ export function texto_del_motivo(motivo, error) {
 		case 'clave_invalida':
 			return 'El sistema del cliente rechazó la clave de acceso del admin. Revisá la clave cargada en su ficha.'
 		case 'datos_invalidos':
+			// El backend suele traer ya la frase completa («El sistema del cliente rechazó los datos: …»): no se repite el prefijo.
+			if (error && /rechaz/i.test(error)) {
+				return error
+			}
 			return 'El sistema del cliente rechazó los datos enviados' + (error ? ': ' + error : '.')
 		case 'error_del_cliente':
 			return 'El sistema del cliente tuvo un error al responder. Probá de nuevo en unos minutos.'
@@ -268,4 +272,47 @@ export function texto_ultimo_envio(ultimo_envio) {
 		return prefijo + 'falló. ' + texto_del_motivo(ultimo_envio.motivo, ultimo_envio.error)
 	}
 	return prefijo + 'aplicado.'
+}
+
+/** Campos del formulario que NO viajan en el PUT de guardar: precios (cambian por «actualización de precios») y empleados (dato del cliente). */
+const CAMPOS_QUE_NO_SE_GUARDAN = ['precio_plan', 'precio_por_cuenta', 'precio_ecommerce', 'precio_mercado_libre', 'precio_tienda_nube', 'cantidad_empleados']
+
+/**
+ * Cuerpo del PUT de guardar la mensualidad: el formulario sin precios ni cantidad de empleados. Así guardar nunca
+ * convierte un precio vacío del admin en 0 ni escribe un dato que pertenece al sistema del cliente.
+ * @param {Object} form Formulario de la pestaña.
+ * @returns {Object} Copia superficial sin los campos de CAMPOS_QUE_NO_SE_GUARDAN (no modifica `form`).
+ */
+export function armar_payload_de_guardado(form) {
+	const payload = Object.assign({}, form)
+	CAMPOS_QUE_NO_SE_GUARDAN.forEach(function (clave) {
+		delete payload[clave]
+	})
+	return payload
+}
+
+/**
+ * En qué situación está el bloqueo respecto del sistema del cliente, para elegir el aviso correcto.
+ *  - 'ninguno': no se pidió bloquear (o no hay nada que decir).
+ *  - 'confirmado': el cliente confirmó que está bloqueado.
+ *  - 'falta_enviar': se pidió bloquear y todavía no se envió (nunca, o el bloqueo figura entre los cambios sin enviar).
+ *  - 'version_anterior': ya se envió, no queda nada pendiente y el cliente no lo confirmó: su versión no aplica el bloqueo.
+ * @param {boolean} bloquear Valor del check «Bloquear sistema» guardado.
+ * @param {boolean|null} bloqueo_en_cliente Lo que confirmó el último envío aplicado (null = no confirmó).
+ * @param {string[]} cambios_sin_enviar Claves guardadas que difieren de lo enviado.
+ * @param {Object|null} ultimo_envio Último intento de envío (null = nunca se envió).
+ * @returns {string}
+ */
+export function estado_del_bloqueo(bloquear, bloqueo_en_cliente, cambios_sin_enviar, ultimo_envio) {
+	if (!bloquear) {
+		return 'ninguno'
+	}
+	if (bloqueo_en_cliente === true) {
+		return 'confirmado'
+	}
+	const pendientes = Array.isArray(cambios_sin_enviar) ? cambios_sin_enviar : []
+	if (!ultimo_envio || pendientes.indexOf('bloquear_sistema') !== -1) {
+		return 'falta_enviar'
+	}
+	return pendientes.length === 0 ? 'version_anterior' : 'falta_enviar'
 }
