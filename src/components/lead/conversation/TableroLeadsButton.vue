@@ -105,6 +105,8 @@ export default {
     /** Otro lead: se vuelve a leer su tarjeta. */
     lead_id() {
       this.tarjeta = null
+      /* Un alta o baja en vuelo del lead anterior no debe dejar bloqueado el botón del nuevo. */
+      this.ocupado = false
       this.reload()
     },
     /** Cambió el estado del lead (socket): el embudo pudo crear o cerrar la tarjeta. */
@@ -192,12 +194,19 @@ export default {
       if (!this.pipeline) {
         return
       }
+      /* Lead al que se le hace el alta: la conversación no tiene :key y el botón es la misma
+         instancia al cambiar de lead, así que la respuesta puede llegar con otro lead mostrado
+         y se descarta (si no, la tarjeta de A quedaría pegada a B y un «quitar» borraría la de A). */
+      const lead_capturado = this.lead_id
       this.ocupado = true
       api
         .post('/pipelines/' + this.pipeline.id + '/opportunities', {
-          subjects: [{ type: 'lead', id: this.lead_id }],
+          subjects: [{ type: 'lead', id: lead_capturado }],
         })
         .then(function (res) {
+          if (String(self.lead_id) !== String(lead_capturado)) {
+            return
+          }
           const resultado = resultado_del_alta(res ? res.data : null)
           if (resultado.estado === 'creada') {
             self.tarjeta = resultado.tarjeta
@@ -214,7 +223,10 @@ export default {
           return null
         })
         .then(function () {
-          self.ocupado = false
+          /* Si se cambió de lead, el `ocupado` ya lo soltó el watch: no se toca el del lead nuevo. */
+          if (String(self.lead_id) === String(lead_capturado)) {
+            self.ocupado = false
+          }
         })
     },
     /**
@@ -224,7 +236,10 @@ export default {
      */
     quitar() {
       const self = this
+      /* Tarjeta y lead del lead mostrado al hacer clic: el DELETE usa esa tarjeta y su
+         respuesta se descarta si mientras tanto se cambió de lead. */
       const tarjeta = this.tarjeta
+      const lead_capturado = this.lead_id
       if (!tarjeta) {
         return
       }
@@ -236,17 +251,26 @@ export default {
       api
         .delete('/pipeline-opportunities/' + tarjeta.id)
         .then(function () {
+          if (String(self.lead_id) !== String(lead_capturado)) {
+            return
+          }
           self.tarjeta = null
           show_toast('Quitado del tablero de Leads.')
         })
         .catch(function (error) {
+          if (String(self.lead_id) !== String(lead_capturado)) {
+            return
+          }
           /* 404: la tarjeta ya no existía (la borró otro): se relee para mostrar la realidad. */
           if (error && error.response && error.response.status === 404) {
             self.reload()
           }
         })
         .then(function () {
-          self.ocupado = false
+          /* Si se cambió de lead, el `ocupado` ya lo soltó el watch: no se toca el del lead nuevo. */
+          if (String(self.lead_id) === String(lead_capturado)) {
+            self.ocupado = false
+          }
         })
     },
   },
