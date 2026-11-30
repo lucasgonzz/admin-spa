@@ -1,397 +1,147 @@
 <template>
-  <div class="lead-module leads-view">
-    <!--
-      Fila superior: los filtros activos como chips (para que la lista corta tenga explicación) y,
-      a la derecha, el panel de demos agendadas y el catálogo. Es todo lo que quedó de la barra de
-      acciones del ResourceView (decisión D5, 17/10/2026): sin orden, sin "Solo calificados", sin
-      filtro por fecha, sin selección ni "Actuar".
-    -->
-    <div class="leads-toolbar d-flex align-items-center flex-wrap gap-2 mb-3">
-      <!-- Deep link desde el panel de inicio (?filtro=sin-responder): solo los que piden atención. -->
-      <span
-        v-if="solo_atencion_activo"
-        class="badge rounded-pill text-bg-primary d-inline-flex align-items-center"
-        title="Solo los chats con un mensaje sin responder, esperando confirmación o con error de envío"
-      >
-        Solo con atención pendiente
-        <button
-          type="button"
-          class="btn btn-sm btn-link p-0 ms-2 text-white lh-1 text-decoration-none"
-          title="Quitar el filtro"
-          aria-label="Quitar el filtro de atención pendiente"
-          @click="quitar_filtro_sin_responder"
-        >
-          <i class="bi bi-x-lg" aria-hidden="true" />
-        </button>
-      </span>
-      <!-- Tarjeta de estado activa. La misma tarjeta se destilda clickeándola de nuevo. -->
-      <span
-        v-if="status_filtro_activo_texto"
-        class="badge rounded-pill text-bg-secondary d-inline-flex align-items-center"
-        :title="'Mostrando solo leads en ' + status_filtro_activo_texto"
-      >
-        {{ status_filtro_activo_texto }}
-        <button
-          type="button"
-          class="btn btn-sm btn-link p-0 ms-2 text-white lh-1 text-decoration-none"
-          title="Quitar el filtro de estado"
-          aria-label="Quitar el filtro de estado"
-          @click="limpiar_filtro_de_estado"
-        >
-          <i class="bi bi-x-lg" aria-hidden="true" />
-        </button>
-      </span>
-      <!-- «Solo sin responder»: lo prende el botoncito de la tarjeta; la ✕ saca solo este filtro. -->
-      <span
-        v-if="solo_sin_responder_activo"
-        class="badge rounded-pill text-bg-warning d-inline-flex align-items-center"
-        title="Mostrando solo los leads que esperan respuesta"
-      >
-        Sin responder
-        <button
-          type="button"
-          class="btn btn-sm btn-link p-0 ms-2 text-dark lh-1 text-decoration-none"
-          title="Quitar el filtro de sin responder"
-          aria-label="Quitar el filtro de sin responder"
-          @click="quitar_filtro_sin_responder_de_tarjeta"
-        >
-          <i class="bi bi-x-lg" aria-hidden="true" />
-        </button>
-      </span>
-      <span v-if="chats_total_texto" class="small text-muted">{{ chats_total_texto }}</span>
+  <!--
+    Módulo de Leads con la misma dinámica que Soporte (misión leads-estilo-soporte): la lista de chats
+    a la izquierda y, a la derecha, la conversación del lead elegido (o el resumen con las tarjetas,
+    la atribución y las demos si no hay ninguno). Ya no hay sidebar flotante.
+    Teléfono (<768 px): una sola columna con el resumen compacto y la lista; tocar un chat navega a la
+    conversación a pantalla completa (/leads/:id/conversacion), como en Soporte.
+  -->
+  <div class="lead-module leads-view d-flex w-100" :class="{ 'leads-view--mobile': is_mobile }">
 
-      <div class="ms-auto d-flex align-items-center gap-2">
+    <!-- Parte izquierda: filtros activos + (resumen compacto en teléfono) + lista de chats -->
+    <div class="leads-left d-flex flex-column">
+      <!--
+        Filtros activos como chips (para que la lista corta tenga explicación). Es lo que quedó de la
+        barra de acciones del ResourceView (decisión D5, 17/10/2026): sin orden, sin "Solo calificados",
+        sin filtro por fecha, sin selección ni "Actuar".
+      -->
+      <div v-if="hay_chips" class="leads-left-top flex-shrink-0 d-flex align-items-center flex-wrap gap-2">
+        <!-- Deep link desde el panel de inicio (?filtro=sin-responder): solo los que piden atención. -->
+        <span
+          v-if="solo_atencion_activo"
+          class="badge rounded-pill text-bg-primary d-inline-flex align-items-center"
+          title="Solo los chats con un mensaje sin responder, esperando confirmación o con error de envío"
+        >
+          Solo con atención pendiente
+          <button
+            type="button"
+            class="btn btn-sm btn-link p-0 ms-2 text-white lh-1 text-decoration-none"
+            title="Quitar el filtro"
+            aria-label="Quitar el filtro de atención pendiente"
+            @click="quitar_filtro_sin_responder"
+          >
+            <i class="bi bi-x-lg" aria-hidden="true" />
+          </button>
+        </span>
+        <!-- Tarjeta de estado activa. La misma tarjeta se destilda clickeándola de nuevo. -->
+        <span
+          v-if="status_filtro_activo_texto"
+          class="badge rounded-pill text-bg-secondary d-inline-flex align-items-center"
+          :title="'Mostrando solo leads en ' + status_filtro_activo_texto"
+        >
+          {{ status_filtro_activo_texto }}
+          <button
+            type="button"
+            class="btn btn-sm btn-link p-0 ms-2 text-white lh-1 text-decoration-none"
+            title="Quitar el filtro de estado"
+            aria-label="Quitar el filtro de estado"
+            @click="limpiar_filtro_de_estado"
+          >
+            <i class="bi bi-x-lg" aria-hidden="true" />
+          </button>
+        </span>
+        <!-- «Solo sin responder»: lo prende el botoncito de la tarjeta; la ✕ saca solo este filtro. -->
+        <span
+          v-if="solo_sin_responder_activo"
+          class="badge rounded-pill text-bg-warning d-inline-flex align-items-center"
+          title="Mostrando solo los leads que esperan respuesta"
+        >
+          Sin responder
+          <button
+            type="button"
+            class="btn btn-sm btn-link p-0 ms-2 text-dark lh-1 text-decoration-none"
+            title="Quitar el filtro de sin responder"
+            aria-label="Quitar el filtro de sin responder"
+            @click="quitar_filtro_sin_responder_de_tarjeta"
+          >
+            <i class="bi bi-x-lg" aria-hidden="true" />
+          </button>
+        </span>
+        <span v-if="chats_total_texto" class="small text-muted">{{ chats_total_texto }}</span>
+      </div>
+
+      <!-- Teléfono: el resumen (tarjetas, atribución, demos) va compacto arriba de la lista. -->
+      <leads-overview
+        v-if="is_mobile"
+        :key="'overview-movil-' + overview_key"
+        compact
+        class="flex-shrink-0 px-2 pt-2"
+        :cards="lead_status_cards"
+        :active_status_slug="active_status_slug"
+        :active_sin_responder="solo_sin_responder_activo"
+        :loading="loading_status_cards"
+        @select-status="on_select_status_card"
+        @select-pending="on_select_pending_card"
+        @open-lead="on_open_lead_modal"
+      />
+
+      <!-- La bandeja: buscador + lista de chats (reemplaza a la tabla desde el 17/10/2026). -->
+      <lead-chats-list
+        class="flex-grow-1"
+        :active_lead_id="selected_lead ? selected_lead.id : null"
+        :fill_height="!is_mobile"
+        @open-conversation="on_open_conversation"
+        @open-modal="on_open_lead_modal"
+      >
         <!--
           Alta de un lead que llegó por otro medio (referido, WhatsApp de Lucas, llamada): misión
           leads-referidos-compromisos. Se ve también con el perfil «Sólo Leads»: Juan puede cargar al que le llegó por teléfono.
         -->
-        <button
-          type="button"
-          class="btn btn-sm btn-primary"
-          title="Dar de alta un lead que no llegó por un anuncio ni por la web"
-          @click="show_alta_externa = true"
-        >
-          <i class="bi bi-person-plus" aria-hidden="true" /> Nuevo lead de otro medio
-        </button>
-        <!-- Botón toggle para el panel de demos agendadas (próximas, en curso y realizadas) -->
-        <button
-          type="button"
-          class="btn btn-sm"
-          :class="show_demos_agendadas ? 'btn-primary' : 'btn-outline-primary'"
-          title="Mostrar u ocultar demos agendadas"
-          aria-label="Mostrar u ocultar demos agendadas"
-          @click="on_toggle_demos_agendadas"
-        >
-          <i class="bi bi-calendar-check" aria-hidden="true" />
-        </button>
-        <!--
-          Catálogo de demos: desde la misión demos-instalacion-y-ecommerce (31/8/2026) tiene
-          ruta propia en el módulo Demos, así que este botón navega en vez de abrir un modal.
-          Es un router-link y no un botón con @click para que se pueda abrir en otra pestaña
-          con ctrl+click, como cualquier link del admin.
-        -->
-        <router-link
-          class="btn btn-outline-primary btn-sm"
-          to="/demos/catalogo"
-          title="Gestionar catálogo de demos"
-          aria-label="Gestionar catálogo de demos"
-        >
-          <i class="bi bi-window-sidebar" aria-hidden="true" />
-        </router-link>
-      </div>
-    </div>
-
-    <!-- Tarjetas de estado: cuántos leads hay en cada estado clave y cuántos necesitan respuesta.
-         Los conteos son GLOBALES (no aplican el texto buscado ni el filtro de atención). Son el
-         único filtro por estado que quedó: clic filtra la lista, otro clic lo saca. -->
-    <atribucion-metricas />
-    <!-- Alta de un lead de otro medio: se monta recién al abrirlo, así cada apertura arranca con el formulario limpio. -->
-    <alta-externa-modal v-if="show_alta_externa" :show="true" @close="show_alta_externa = false" />
-    <lead-status-cards
-      :cards="lead_status_cards"
-      :active_status_slug="active_status_slug"
-      :pending_filter="true"
-      :active_sin_responder="solo_sin_responder_activo"
-      :loading="loading_status_cards"
-      @select="on_select_status_card"
-      @select-pending="on_select_pending_card"
-    />
-
-    <!-- Panel de demos agendadas: visible solo cuando el toggle está activo -->
-    <div v-if="show_demos_agendadas" class="card mt-3 mb-3">
-      <div class="card-body">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-          <h6 class="card-title mb-0">
-            <i class="bi bi-calendar-check me-1" />
-            Demos agendadas
-          </h6>
-          <!-- Botón para refrescar la lista manualmente -->
+        <template #acciones>
           <button
             type="button"
-            class="btn btn-outline-secondary btn-sm"
-            title="Actualizar lista de demos agendadas"
-            aria-label="Actualizar lista de demos agendadas"
-            :disabled="loading_demos_agendadas"
-            @click="load_demos_agendadas"
+            class="btn btn-sm btn-outline-primary flex-shrink-0"
+            title="Nuevo lead de otro medio: dar de alta un lead que no llegó por un anuncio ni por la web"
+            aria-label="Nuevo lead de otro medio"
+            @click="show_alta_externa = true"
           >
-            <i class="bi bi-arrow-clockwise" aria-hidden="true" />
+            <i class="bi bi-person-plus" aria-hidden="true" />
           </button>
-        </div>
+        </template>
+      </lead-chats-list>
+    </div>
 
-        <!-- Estado de carga -->
-        <p v-if="loading_demos_agendadas" class="text-muted small mb-0">Cargando demos...</p>
-
-        <!-- Sin demos en ninguno de los tres grupos -->
-        <p
-          v-else-if="!demos_por_dia.length && !demos_en_curso_por_dia.length && !demos_pasadas_por_dia.length"
-          class="text-muted small mb-0"
-        >
-          No hay demos agendadas.
-        </p>
-
-        <!-- Tres columnas en desktop; apilado en móvil -->
-        <div v-else class="demos-grupos-grid">
-          <!-- Grupo: demos pendientes (fecha futura o hoy antes del inicio) -->
-          <div class="demos-grupo-column">
-            <h6 class="small fw-semibold text-primary mb-3">
-              <i class="bi bi-clock me-1" />
-              Próximas
-            </h6>
-            <p
-              v-if="!demos_por_dia.length"
-              class="text-muted small mb-0"
-            >
-              Sin demos próximas.
-            </p>
-            <div
-              v-for="day_group in demos_por_dia"
-              :key="'proxima-' + day_group.date_key"
-              class="mb-4"
-            >
-              <div class="d-flex align-items-center flex-wrap gap-1 mb-2 demos-agendadas-day-heading">
-                <span class="badge bg-primary me-2">
-                  {{ day_group.is_today ? 'Hoy' : 'Próximo' }}
-                </span>
-                <h6 class="mb-0 small fw-semibold">{{ day_group.heading }}</h6>
-                <span class="text-muted small ms-2">({{ day_group.leads.length }})</span>
-              </div>
-
-              <div class="table-responsive demos-agendadas-table-wrap">
-                <table class="table table-sm table-hover mb-0 demos-agendadas-table">
-                  <thead class="table-light">
-                    <tr>
-                      <th class="small">Etapa</th>
-                      <th class="small">Hora inicio</th>
-                      <th class="small">Llamar a las</th>
-                      <th class="small">Cliente (demo)</th>
-                      <th class="small">Lead</th>
-                      <th class="small">Empresa</th>
-                      <th class="small">Estado setup</th>
-                      <th class="small">Resumen IA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="lead in day_group.leads"
-                      :key="lead.id"
-                      class="demos-agendadas-row"
-                      role="button"
-                      tabindex="0"
-                      @click="on_demo_row_click(lead)"
-                      @keydown.enter="on_demo_row_click(lead)"
-                    >
-                      <td class="small">
-                        <span class="badge" :class="demo_lifecycle_badge(lead).class">{{ demo_lifecycle_badge(lead).label }}</span>
-                      </td>
-                      <td class="small">{{ lead.demo_start_time || '—' }}</td>
-                      <td class="small fw-semibold text-primary">{{ calc_llamar_a_las(lead) }}</td>
-                      <td class="small">{{ demo_client_label(lead) }}</td>
-                      <td class="small">{{ lead.contact_name || '(sin nombre)' }}</td>
-                      <td class="small">{{ lead.company_name || '—' }}</td>
-                      <td class="small">
-                        <span
-                          class="badge"
-                          :class="demo_setup_badge_class(lead.demo_setup_status)"
-                        >{{ lead.demo_setup_status || '—' }}</span>
-                      </td>
-                      <td class="small">
-                        <span v-if="lead.demo_summary" class="badge bg-success">
-                          <i class="bi bi-stars me-1" /> Disponible
-                        </span>
-                        <span v-else class="text-muted">Pendiente</span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <!-- Grupo: demos en curso (hoy, entre inicio y fin estimado) -->
-          <div class="demos-grupo-column">
-            <h6 class="small fw-semibold text-success mb-3">
-              <i class="bi bi-play-circle me-1" />
-              En curso
-            </h6>
-            <p
-              v-if="!demos_en_curso_por_dia.length"
-              class="text-muted small mb-0"
-            >
-              Sin demos en curso.
-            </p>
-            <div
-              v-for="day_group in demos_en_curso_por_dia"
-              :key="'curso-' + day_group.date_key"
-              class="mb-4"
-            >
-              <div class="d-flex align-items-center flex-wrap gap-1 mb-2 demos-agendadas-day-heading">
-                <span class="badge bg-success me-2">En curso</span>
-                <h6 class="mb-0 small fw-semibold">{{ day_group.heading }}</h6>
-                <span class="text-muted small ms-2">({{ day_group.leads.length }})</span>
-              </div>
-
-              <div class="table-responsive demos-agendadas-table-wrap">
-                <table class="table table-sm table-hover mb-0 demos-agendadas-table">
-                  <thead class="table-light">
-                    <tr>
-                      <th class="small">Etapa</th>
-                      <th class="small">Hora inicio</th>
-                      <th class="small">Llamar a las</th>
-                      <th class="small">Cliente (demo)</th>
-                      <th class="small">Lead</th>
-                      <th class="small">Empresa</th>
-                      <th class="small">Estado setup</th>
-                      <th class="small">Resumen IA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="lead in day_group.leads"
-                      :key="lead.id"
-                      class="demos-agendadas-row"
-                      role="button"
-                      tabindex="0"
-                      @click="on_demo_row_click(lead)"
-                      @keydown.enter="on_demo_row_click(lead)"
-                    >
-                      <td class="small">
-                        <span class="badge" :class="demo_lifecycle_badge(lead).class">{{ demo_lifecycle_badge(lead).label }}</span>
-                      </td>
-                      <td class="small">{{ lead.demo_start_time || '—' }}</td>
-                      <td class="small fw-semibold text-primary">{{ calc_llamar_a_las(lead) }}</td>
-                      <td class="small">{{ demo_client_label(lead) }}</td>
-                      <td class="small">{{ lead.contact_name || '(sin nombre)' }}</td>
-                      <td class="small">{{ lead.company_name || '—' }}</td>
-                      <td class="small">
-                        <span
-                          class="badge"
-                          :class="demo_setup_badge_class(lead.demo_setup_status)"
-                        >{{ lead.demo_setup_status || '—' }}</span>
-                      </td>
-                      <td class="small">
-                        <span v-if="lead.demo_summary" class="badge bg-success">
-                          <i class="bi bi-stars me-1" /> Disponible
-                        </span>
-                        <span v-else class="text-muted">Pendiente</span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <!-- Grupo: demos ya realizadas (fecha pasada o hoy con fin superado) -->
-          <div class="demos-grupo-column">
-            <h6 class="small fw-semibold text-muted mb-3">
-              <i class="bi bi-clock-history me-1" />
-              Realizadas
-            </h6>
-            <p
-              v-if="!demos_pasadas_por_dia.length"
-              class="text-muted small mb-0"
-            >
-              Sin demos realizadas.
-            </p>
-            <div
-              v-for="day_group in demos_pasadas_por_dia"
-              :key="'pasada-' + day_group.date_key"
-              class="mb-4"
-            >
-              <div class="d-flex align-items-center flex-wrap gap-1 mb-2 demos-agendadas-day-heading">
-                <span class="badge bg-light text-secondary border me-2">Realizada</span>
-                <h6 class="mb-0 small fw-semibold">{{ day_group.heading }}</h6>
-                <span class="text-muted small ms-2">({{ day_group.leads.length }})</span>
-              </div>
-
-              <div class="table-responsive demos-agendadas-table-wrap">
-                <table class="table table-sm table-hover mb-0 demos-agendadas-table">
-                  <thead class="table-light">
-                    <tr>
-                      <th class="small">Etapa</th>
-                      <th class="small">Hora inicio</th>
-                      <th class="small">Llamar a las</th>
-                      <th class="small">Cliente (demo)</th>
-                      <th class="small">Lead</th>
-                      <th class="small">Empresa</th>
-                      <th class="small">Estado setup</th>
-                      <th class="small">Resumen IA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="lead in day_group.leads"
-                      :key="lead.id"
-                      class="demos-agendadas-row"
-                      role="button"
-                      tabindex="0"
-                      @click="on_demo_row_click(lead)"
-                      @keydown.enter="on_demo_row_click(lead)"
-                    >
-                      <td class="small">
-                        <span class="badge" :class="demo_lifecycle_badge(lead).class">{{ demo_lifecycle_badge(lead).label }}</span>
-                      </td>
-                      <td class="small">{{ lead.demo_start_time || '—' }}</td>
-                      <td class="small fw-semibold text-primary">{{ calc_llamar_a_las(lead) }}</td>
-                      <td class="small">{{ demo_client_label(lead) }}</td>
-                      <td class="small">{{ lead.contact_name || '(sin nombre)' }}</td>
-                      <td class="small">{{ lead.company_name || '—' }}</td>
-                      <td class="small">
-                        <span
-                          class="badge"
-                          :class="demo_setup_badge_class(lead.demo_setup_status)"
-                        >{{ lead.demo_setup_status || '—' }}</span>
-                      </td>
-                      <td class="small">
-                        <span v-if="lead.demo_summary" class="badge bg-success">
-                          <i class="bi bi-stars me-1" /> Disponible
-                        </span>
-                        <span v-else class="text-muted">Pendiente</span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
+    <!-- Parte derecha (sólo escritorio/tablet): la conversación del lead elegido o el resumen.
+         v-if y no display:none: una conversación oculta marcaría leídos los mensajes que llegan. -->
+    <div v-if="!is_mobile" class="leads-right d-flex flex-column flex-grow-1">
+      <div v-if="selected_lead" class="leads-right__conversation d-flex flex-column flex-grow-1">
+        <!-- Próximo contacto acordado con el lead (misión leads-referidos-compromisos, E2): lo ve también Juan. -->
+        <compromiso-vigente :lead_id="selected_lead.id" />
+        <!-- LeadConversationView en modo embebido (lead_record_prop activa is_sidebar_mode) -->
+        <lead-conversation-view
+          :lead_record_prop="selected_lead"
+          show_close
+          @close="on_conversation_close"
+          @record-updated="on_conversation_record_updated"
+          @open-lead-modal="on_open_lead_modal"
+        />
+      </div>
+      <div v-else class="leads-right__overview flex-grow-1">
+        <leads-overview
+          :key="'overview-' + overview_key"
+          :cards="lead_status_cards"
+          :active_status_slug="active_status_slug"
+          :active_sin_responder="solo_sin_responder_activo"
+          :loading="loading_status_cards"
+          @select-status="on_select_status_card"
+          @select-pending="on_select_pending_card"
+          @open-lead="on_open_lead_modal"
+        />
       </div>
     </div>
 
-    <!-- La bandeja: buscador + lista de chats (reemplaza a la tabla desde el 17/10/2026). -->
-    <lead-chats-list
-      :active_lead_id="sidebar_lead ? sidebar_lead.id : null"
-      @open-conversation="on_open_conversation"
-      @open-modal="on_open_lead_modal"
-    />
-
-    <!-- Sidebar lateral de conversación WhatsApp (solo desktop; en mobile se navega a ruta) -->
-    <lead-conversation-sidebar
-      :lead="sidebar_lead"
-      @close="on_sidebar_close"
-      @record-updated="on_sidebar_record_updated"
-      @open-lead-modal="on_open_lead_modal"
-    />
+    <!-- Alta de un lead de otro medio: se monta recién al abrirlo, así cada apertura arranca con el formulario limpio. -->
+    <alta-externa-modal v-if="show_alta_externa" :show="true" @close="show_alta_externa = false" />
 
     <!--
       Modal del lead: el mismo ModelModal genérico de siempre, montado acá directo (como hace
@@ -415,13 +165,11 @@
 </template>
 
 <script>
-import api from '@/utils/axios'
-import { cached_get, MAX_AGE_SETTINGS } from '@/common-vue/helpers/request_cache_helper'
 import ModelModal from '@/common-vue/components/model/Index.vue'
-import LeadConversationSidebar from '@/components/lead/LeadConversationSidebar.vue'
-import LeadStatusCards from '@/components/lead/LeadStatusCards.vue'
+import LeadConversationView from '@/views/LeadConversationView.vue'
+import CompromisoVigente from '@/components/lead/CompromisoVigente.vue'
+import LeadsOverview from '@/components/lead/LeadsOverview.vue'
 import AltaExternaModal from '@/components/lead/AltaExternaModal.vue'
-import AtribucionMetricas from '@/components/lead/AtribucionMetricas.vue'
 import LeadChatsList from '@/components/lead/chats/Index.vue'
 import {
   lead_model_extra_tabs,
@@ -431,51 +179,27 @@ import {
 import { es_solo_leads } from '@/utils/solo_leads'
 
 /**
- * Status del lead que representan el ciclo de vida completo de una demo agendada, desde que se
- * agenda hasta que se confirma realizada. Se usa para traer todos los leads relevantes del panel
- * "Demos agendadas" en una sola consulta (antes solo se pedía 'demo_agendada', por lo que un lead
- * desaparecía del panel apenas el ciclo automatizado le cambiaba el status).
- */
-const DEMO_LIFECYCLE_STATUSES = [
-  'demo_agendada',
-  'ingresando_demo',
-  'demo_en_curso',
-  'demo_pendiente_de_ingreso',
-  'demo_pendiente_de_terminar',
-  'demo_realizada',
-]
-
-/**
- * Subconjunto de status que indica que la demo ya arrancó pero todavía no se confirmó su fin.
- * Se usa para clasificar leads en el grupo "En curso" (solo para días anteriores a hoy; las
- * demos de hoy en este rango de status van al grupo "Hoy" de Próximas).
- */
-const EN_CURSO_LIFECYCLE_STATUSES = [
-  'ingresando_demo',
-  'demo_en_curso',
-  'demo_pendiente_de_ingreso',
-  'demo_pendiente_de_terminar',
-]
-
-/**
- * Vista principal del módulo de leads (misión flujo-lead-landing-closer, 17/10/2026).
+ * Vista principal del módulo de leads (misión flujo-lead-landing-closer, 17/10/2026; rediseñada en
+ * leads-estilo-soporte con la misma dinámica que Soporte).
  *
- * Dejó de ser una tabla sobre ResourceView: ahora son las tarjetas de estado (que filtran), el
- * buscador y una lista de chats estilo WhatsApp (`components/lead/chats`), más el panel opcional
- * "Demos agendadas", el sidebar de conversación (≥768 px; en teléfono se navega a la ruta) y el
- * modal genérico del lead. Los datos de la lista viven en `store/lead.js` (`chats*`).
+ * Dos columnas: la lista de chats estilo WhatsApp (`components/lead/chats`) a la izquierda y, a la
+ * derecha, la conversación del lead elegido o, si no hay ninguno, el resumen (`LeadsOverview`: tarjetas
+ * de estado que filtran la lista, atribución y demos agendadas). Elegir un chat en escritorio NO cambia
+ * la URL (como Soporte); en teléfono navega a la ruta de pantalla completa. El modal genérico del lead
+ * sigue siendo el de siempre. Los datos de la lista viven en `store/lead.js` (`chats*`).
  *
  * Sigue en keep-alive (`App.vue`): volver a clickear Leads en el menú incrementa
- * `leads_reload_version` y acá se recarga como una primera entrada.
+ * `leads_reload_version` y acá se recarga como una primera entrada. Los listeners globales (Escape,
+ * resize) se enganchan en `mounted`/`activated` y se sueltan en `deactivated`/`beforeUnmount`.
  */
 export default {
   name: 'ViewLeads',
   components: {
     AltaExternaModal,
-    AtribucionMetricas,
+    CompromisoVigente,
+    LeadConversationView,
+    LeadsOverview,
     ModelModal,
-    LeadConversationSidebar,
-    LeadStatusCards,
     LeadChatsList,
   },
   data() {
@@ -489,20 +213,12 @@ export default {
       model_properties_nav_order: lead_model_properties_nav_order,
       /** Controla el modal «Nuevo lead de otro medio». */
       show_alta_externa: false,
-      /** Controla visibilidad del panel de demos agendadas. */
-      show_demos_agendadas: false,
-      /** Demos próximas agrupadas por fecha (ascendente), cada ítem con date_key, heading y leads. */
-      demos_por_dia: [],
-      /** Demos en curso hoy (inicio pasado, fin no alcanzado), misma estructura que demos_por_dia. */
-      demos_en_curso_por_dia: [],
-      /** Demos ya realizadas agrupadas por fecha (descendente), misma estructura que demos_por_dia. */
-      demos_pasadas_por_dia: [],
-      /** Indica si la carga del panel de demos está en curso. */
-      loading_demos_agendadas: false,
-      /** Duración de la demo en minutos (leída desde settings al abrir el panel). */
-      duracion_minutos: 60,
-      /** Lead actualmente abierto en el sidebar lateral de conversación (null = cerrado). */
-      sidebar_lead: null,
+      /** true en teléfono (<768 px): una sola columna y la conversación va por ruta. */
+      is_mobile: window.innerWidth < 768,
+      /** Lead cuya conversación está abierta a la derecha (null = se ve el resumen). */
+      selected_lead: null,
+      /** Cambia para remontar el resumen (se cierran sus paneles) al volver a Leads desde el menú. */
+      overview_key: 0,
       /** Lead abierto en el modal de detalle (null = cerrado). Alcanza con que traiga `id`. */
       modal_lead: null,
       /** `value` de la tarjeta de estado que está filtrando la lista (null = ninguna). */
@@ -586,6 +302,17 @@ export default {
     lead_modal_properties() {
       return ocultar_grupo_demo_del_meta(this.$store.getters['meta/properties']('lead') || [])
     },
+    /**
+     * true si hay algo para mostrar arriba de la lista: algún chip de filtro (atención, estado, sin
+     * responder) o el total de chats.
+     * @returns {boolean}
+     */
+    hay_chips() {
+      return this.solo_atencion_activo
+        || Boolean(this.status_filtro_activo_texto)
+        || this.solo_sin_responder_activo
+        || Boolean(this.chats_total_texto)
+    },
   },
   watch: {
     /**
@@ -618,6 +345,8 @@ export default {
   mounted() {
     /* Guardar la versión de recarga inicial para comparar en activated() */
     this._last_leads_reload_version = this.$store.state.lead.leads_reload_version
+    /* Escape (cierra la conversación) y resize (teléfono/escritorio). Con guarda: no se duplican. */
+    this.agregar_listeners_globales()
     /* Meta del modelo `lead`: la necesita el ModelModal para armar sus grupos/campos. Antes la
        precargaba ResourceView; ahora nadie más la pide en esta vista. */
     this.$store.dispatch('meta/fetch_meta', 'lead').catch(function () {
@@ -647,9 +376,18 @@ export default {
    * leads_reload_version. En ese caso recarga la lista y resetea filtros, igual que un remount.
    * Si viene de otro módulo o de la conversación, refresca la lista respetando los filtros
    * y restaura el scroll guardado.
+   *
+   * Además vuelve a enganchar los listeners globales que `deactivated()` soltó y vuelve a marcar
+   * como «mirándose» la conversación abierta a la derecha (si la hay).
    * @returns {void}
    */
   activated() {
+    this.agregar_listeners_globales()
+    /* El ancho pudo cambiar mientras Leads estaba en segundo plano. */
+    this.on_window_resize()
+    if (this.selected_lead) {
+      this.$store.commit('lead/set_lead_conversation_visible_id', this.selected_lead.id)
+    }
     if (this._primera_activacion_pendiente) {
       this._primera_activacion_pendiente = false
       return
@@ -677,7 +415,82 @@ export default {
     this.open_lead_from_query_param()
   },
 
+  /**
+   * keep-alive: Leads pasa a segundo plano (el usuario fue a otro módulo). Se sueltan los listeners
+   * globales (si no, Escape seguiría actuando desde otra pantalla) y el lead abierto deja de contar
+   * como «mirándolo»: sus mensajes nuevos no se marcan leídos mientras nadie lo ve.
+   * @returns {void}
+   */
+  deactivated() {
+    document.removeEventListener('keydown', this.on_keydown_escape)
+    window.removeEventListener('resize', this.on_window_resize)
+    this.$store.commit('lead/set_lead_conversation_visible_id', null)
+  },
+
+  /**
+   * Desmontaje real (no keep-alive): se sueltan los listeners globales para no dejar fugas.
+   * @returns {void}
+   */
+  beforeUnmount() {
+    document.removeEventListener('keydown', this.on_keydown_escape)
+    window.removeEventListener('resize', this.on_window_resize)
+  },
+
   methods: {
+    /**
+     * Engancha los listeners globales (Escape y resize) una sola vez: `mounted()` y `activated()`
+     * corren seguidos en la primera entrada y no tienen que duplicarlos.
+     * @returns {void}
+     */
+    agregar_listeners_globales() {
+      if (this._listeners_globales) {
+        /* Ya están puestos: se sacan y se vuelven a poner por si `deactivated()` los soltó a medias. */
+        document.removeEventListener('keydown', this.on_keydown_escape)
+        window.removeEventListener('resize', this.on_window_resize)
+      }
+      document.addEventListener('keydown', this.on_keydown_escape)
+      window.addEventListener('resize', this.on_window_resize)
+      this._listeners_globales = true
+    },
+    /**
+     * Recalcula si el ancho es de teléfono al redimensionar o rotar. Al pasar a teléfono con una
+     * conversación abierta se deselecciona: en teléfono la conversación va por ruta.
+     * @returns {void}
+     */
+    on_window_resize() {
+      this.is_mobile = window.innerWidth < 768
+      if (this.is_mobile && this.selected_lead) {
+        this.selected_lead = null
+      }
+    },
+    /**
+     * Escape vuelve al resumen (cierra la conversación abierta). Se ignora si otro handler ya lo
+     * consumió, si hay un modal abierto (mismo criterio que Soporte), si el foco está en un campo
+     * editable (para no perder un borrador ni pisar el Escape del buscador) o si no hay lead elegido.
+     * @param {KeyboardEvent} event Evento keydown del document.
+     * @returns {void}
+     */
+    on_keydown_escape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) {
+        return
+      }
+      if (!this.selected_lead || this.modal_lead || this.show_alta_externa) {
+        return
+      }
+      if (document.querySelector('[aria-modal="true"], .modal.show')) {
+        return
+      }
+      const activo = document.activeElement
+      const tag = activo && activo.tagName ? activo.tagName.toLowerCase() : ''
+      const es_editable = tag === 'input' || tag === 'textarea' || tag === 'select'
+        || Boolean(activo && activo.isContentEditable)
+        || Boolean(activo && activo.closest && activo.closest('[contenteditable]'))
+      if (es_editable) {
+        return
+      }
+      event.preventDefault()
+      this.selected_lead = null
+    },
     /**
      * Contenedor que scrollea de verdad: el documento tiene `overflow: hidden` y el scroll vive en
      * `<main.app-main-scroll>` (ver `_app.sass`). `window.scrollTo` acá no mueve nada.
@@ -740,9 +553,9 @@ export default {
       this.$store.commit('lead/set_chats_filtros', { q: '', status: null, solo_atencion: false, solo_sin_responder: false })
       this.$store.commit('lead/set_scroll_y', 0)
       this.active_status_slug = null
-      this.sidebar_lead = null
+      this.selected_lead = null
       this.modal_lead = null
-      this.show_demos_agendadas = false
+      this.overview_key = this.overview_key + 1
       this.$store.dispatch('lead/fetch_chats', { page: 1 })
       this.scroll_to_top()
     },
@@ -840,7 +653,7 @@ export default {
     },
     /**
      * Sincroniza en la lista, la conversación y las tarjetas los cambios que llegan desde el
-     * modal (Guardar o acciones de las solapas extra) o desde el sidebar.
+     * modal (Guardar o acciones de las solapas extra) o desde la conversación abierta a la derecha.
      * @param {Object} model lead actualizado en backend.
      * @returns {void}
      */
@@ -863,10 +676,11 @@ export default {
 
     /**
      * Abre la conversación WhatsApp del lead.
-     * En desktop (≥768px): abre el sidebar lateral sin navegar.
-     * En mobile (<768px): navega a la ruta de pantalla completa.
+     * En escritorio/tablet (≥768 px): la elige en el lugar, a la derecha de la lista, sin cambiar la URL
+     * (como Soporte). Clic en el chat que ya está abierto: no hace nada.
+     * En teléfono (<768 px): navega a la ruta de pantalla completa.
      * Si venía del modal (botón de la solapa Resumen), el modal se cierra antes: quedaría por
-     * encima del sidebar.
+     * encima de la conversación.
      * @param {Object} lead Lead de la fila o del modal.
      * @returns {void}
      */
@@ -877,30 +691,34 @@ export default {
       if (this.modal_lead) {
         this.modal_lead = null
       }
-      if (window.innerWidth >= 768) {
-        this.sidebar_lead = lead
-      } else {
+      if (this.is_mobile) {
         this.save_scroll_position()
         this.$router.push({ name: 'lead_conversation', params: { lead_id: lead.id } })
+        return
       }
+      if (this.selected_lead && this.selected_lead.id === lead.id) {
+        return
+      }
+      this.selected_lead = lead
     },
     /**
+     * ✕ del header de la conversación: vuelve al resumen.
      * @returns {void}
      */
-    on_sidebar_close() {
-      this.sidebar_lead = null
+    on_conversation_close() {
+      this.selected_lead = null
     },
     /**
-     * Propaga la actualización del lead recibida desde el sidebar.
+     * Propaga la actualización del lead recibida desde la conversación abierta.
      * Si el lead actualizado es el que está abierto, refresca la referencia local
      * para que el watcher de LeadConversationView detecte el cambio.
      * @param {Object} model Lead actualizado.
      * @returns {void}
      */
-    on_sidebar_record_updated(model) {
+    on_conversation_record_updated(model) {
       this.on_record_updated(model)
-      if (this.sidebar_lead && model && model.id && this.sidebar_lead.id === model.id) {
-        this.sidebar_lead = Object.assign({}, this.sidebar_lead, model)
+      if (this.selected_lead && model && model.id && this.selected_lead.id === model.id) {
+        this.selected_lead = Object.assign({}, this.selected_lead, model)
       }
     },
 
@@ -967,325 +785,82 @@ export default {
       this.$store.commit('lead/set_chats_filtros', { status: null, solo_sin_responder: false })
       this.$store.dispatch('lead/fetch_chats', { page: 1 })
     },
-
-    /**
-     * Fila del panel de demos: abre el modal del lead.
-     * @param {Object} lead
-     * @returns {void}
-     */
-    on_demo_row_click(lead) {
-      this.on_open_lead_modal(lead)
-    },
-    /**
-     * Alterna la visibilidad del panel de demos agendadas.
-     * Al activarlo por primera vez, carga los datos de settings y leads.
-     * @returns {void}
-     */
-    on_toggle_demos_agendadas() {
-      this.show_demos_agendadas = !this.show_demos_agendadas
-      if (
-        this.show_demos_agendadas
-        && !this.demos_por_dia.length
-        && !this.demos_en_curso_por_dia.length
-        && !this.demos_pasadas_por_dia.length
-      ) {
-        this.load_demos_settings_and_leads()
-      }
-    },
-    /**
-     * Carga primero la duración configurada y luego la lista de demos (próximas y realizadas).
-     * @returns {void}
-     */
-    load_demos_settings_and_leads() {
-      const self = this
-      /* GET duración configurada para calcular "Llamar a las". Cacheado: acá solo se lee, y el
-         PUT de /cuenta#lead-demo-settings invalida la entrada. */
-      cached_get('/settings/lead-demo', { max_age_ms: MAX_AGE_SETTINGS }).then(function (data) {
-        if (data && data.duracion_minutos) {
-          self.duracion_minutos = parseInt(data.duracion_minutos, 10) || 60
-        }
-        self.load_demos_agendadas()
-      }).catch(function () {
-        /* Si falla el GET de settings, usar default de 60 minutos y cargar igual. */
-        self.load_demos_agendadas()
-      })
-    },
-    /**
-     * Devuelve la fecha de hoy en formato YYYY-MM-DD para comparar con demo_date.
-     * @returns {string}
-     */
-    get_today_str() {
-      const today = new Date()
-      return today.getFullYear()
-        + '-' + String(today.getMonth() + 1).padStart(2, '0')
-        + '-' + String(today.getDate()).padStart(2, '0')
-    },
-    /**
-     * Normaliza demo_date del lead a YYYY-MM-DD (ignora hora/timezone).
-     * @param {Object} lead Lead con demo_date.
-     * @returns {string|null}
-     */
-    parse_demo_date_key(lead) {
-      if (!lead || !lead.demo_date) {
-        return null
-      }
-      return (lead.demo_date + '').substring(0, 10)
-    },
-    /**
-     * Agrupa leads por demo_date y ordena días y horas según el criterio indicado.
-     * @param {Array} leads Lista de leads con demo_date.
-     * @param {boolean} sort_dates_asc true = fechas ascendente; false = descendente (más reciente primero).
-     * @returns {Array} Grupos { date_key, heading, is_today, leads }.
-     */
-    build_demos_day_groups(leads, sort_dates_asc) {
-      const self = this
-      const today_str = self.get_today_str()
-      const groups_map = {}
-
-      leads.forEach(function (lead) {
-        const date_key = self.parse_demo_date_key(lead)
-        if (!date_key) {
-          return
-        }
-        if (!groups_map[date_key]) {
-          groups_map[date_key] = []
-        }
-        groups_map[date_key].push(lead)
-      })
-
-      const date_keys = Object.keys(groups_map)
-      date_keys.sort(function (a, b) {
-        if (sort_dates_asc) {
-          return a.localeCompare(b)
-        }
-        return b.localeCompare(a)
-      })
-
-      const grouped = []
-      date_keys.forEach(function (date_key) {
-        const day_leads = groups_map[date_key].slice()
-        /* Dentro del día: próximas por hora ascendente; realizadas por hora descendente. */
-        day_leads.sort(function (a, b) {
-          const ta = a.demo_start_time || ''
-          const tb = b.demo_start_time || ''
-          if (sort_dates_asc) {
-            return ta.localeCompare(tb)
-          }
-          return tb.localeCompare(ta)
-        })
-        grouped.push({
-          date_key: date_key,
-          heading: self.format_day_heading(date_key),
-          is_today: date_key === today_str,
-          leads: day_leads,
-        })
-      })
-
-      return grouped
-    },
-    /**
-     * Carga todos los leads del ciclo de vida de la demo (cualquier status relevante), clasifica
-     * por demo_date + status real, y agrupa por fecha para el panel del header.
-     * Las demos de hoy (cualquier status) van a Próximas; las de días anteriores se dividen
-     * entre "En curso" (status intermedio sin confirmar fin) y "Realizadas" (resto).
-     * @returns {void}
-     */
-    load_demos_agendadas() {
-      const self = this
-      self.loading_demos_agendadas = true
-      api
-        .get('/lead', { params: { status: DEMO_LIFECYCLE_STATUSES.join(',') } })
-        .then(function (res) {
-          let leads = (res.data && res.data.models)
-            ? res.data.models
-            : (Array.isArray(res.data) ? res.data : [])
-
-          /* Conservar solo leads con demo_date válida. */
-          leads = leads.filter(function (l) {
-            return !!self.parse_demo_date_key(l)
-          })
-
-          const today_str = self.get_today_str()
-
-          /*
-           * Clasificación en tres grupos, basada en demo_date + status real del lead:
-           * - Próximas: hoy (CUALQUIER status, para que una demo en curso o recién realizada nunca
-           *   "desaparezca") + días futuros.
-           * - En curso: días anteriores a hoy cuyo status sigue en un estado intermedio sin
-           *   confirmar fin (caso borde: demo que quedó trabada sin cerrarse).
-           * - Realizadas: días anteriores a hoy con status demo_realizada, o cualquier otro status
-           *   viejo no resuelto (el día ya pasó, no tiene sentido seguir mostrándolo como pendiente).
-           */
-          const proximas_leads = []
-          const en_curso_leads = []
-          const realizadas_leads = []
-
-          leads.forEach(function (lead) {
-            const date_key = self.parse_demo_date_key(lead)
-
-            if (date_key >= today_str) {
-              proximas_leads.push(lead)
-              return
-            }
-
-            if (EN_CURSO_LIFECYCLE_STATUSES.indexOf(lead.status) >= 0) {
-              en_curso_leads.push(lead)
-              return
-            }
-
-            realizadas_leads.push(lead)
-          })
-
-          self.demos_por_dia = self.build_demos_day_groups(proximas_leads, true)
-          self.demos_en_curso_por_dia = self.build_demos_day_groups(en_curso_leads, true)
-          self.demos_pasadas_por_dia = self.build_demos_day_groups(realizadas_leads, false)
-        })
-        .catch(function () {
-          self.demos_por_dia = []
-          self.demos_en_curso_por_dia = []
-          self.demos_pasadas_por_dia = []
-        })
-        .then(function () {
-          self.loading_demos_agendadas = false
-        })
-    },
-    /**
-     * Formatea el encabezado de un día con nombre de la semana y fecha DD/MM/YYYY.
-     * @param {string} date_key Fecha en formato YYYY-MM-DD.
-     * @returns {string}
-     */
-    format_day_heading(date_key) {
-      if (!date_key) {
-        return '—'
-      }
-      const parts = date_key.split('-')
-      if (parts.length !== 3) {
-        return date_key
-      }
-      const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
-      const local_date = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
-      const weekday = weekdays[local_date.getDay()] || ''
-      const label = parts[2] + '/' + parts[1] + '/' + parts[0]
-      return weekday + ' ' + label
-    },
-    /**
-     * Etiqueta legible del cliente/demo asignada al lead.
-     * Prioriza target_client y cae al catálogo demo (erp_spa_url).
-     * @param {Object} lead Lead con relaciones target_client y demo.
-     * @returns {string}
-     */
-    demo_client_label(lead) {
-      if (!lead) {
-        return '—'
-      }
-      const target_client = lead.target_client
-      if (target_client) {
-        const company_name = (target_client.company_name || '').trim()
-        if (company_name) {
-          return company_name
-        }
-        const client_name = (target_client.name || '').trim()
-        if (client_name) {
-          return client_name
-        }
-      }
-      if (lead.demo && lead.demo.erp_spa_url) {
-        return lead.demo.erp_spa_url
-      }
-      return '—'
-    },
-    /**
-     * Calcula la hora estimada para llamar al lead: inicio de demo + duración.
-     * @param {Object} lead Lead con demo_start_time.
-     * @returns {string} Hora formateada HH:MM o '—' si no se puede calcular.
-     */
-    calc_llamar_a_las(lead) {
-      if (!lead.demo_start_time) {
-        return '—'
-      }
-      const match = (lead.demo_start_time + '').match(/(\d{1,2}):(\d{2})/)
-      if (!match) {
-        return '—'
-      }
-      const total_minutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10) + this.duracion_minutos
-      const hours = Math.floor(total_minutes / 60)
-      const mins = total_minutes % 60
-      return String(hours).padStart(2, '0') + ':' + String(mins).padStart(2, '0')
-    },
-    /**
-     * Devuelve label y clase de badge según la etapa del ciclo de vida de la demo
-     * (pendiente / en curso / realizada), a partir del status real del lead.
-     * @param {Object} lead Lead con campo status.
-     * @returns {{label: string, class: string}}
-     */
-    demo_lifecycle_badge(lead) {
-      const status = lead && lead.status
-      if (status === 'demo_realizada') {
-        return { label: 'Realizada', class: 'bg-light text-secondary border' }
-      }
-      if (EN_CURSO_LIFECYCLE_STATUSES.indexOf(status) >= 0) {
-        return { label: 'En curso', class: 'bg-success' }
-      }
-      return { label: 'Pendiente', class: 'bg-primary' }
-    },
-    /**
-     * Devuelve la clase CSS del badge según el estado del demo setup.
-     *
-     * 🔴 `sin_confirmar` comparte el amarillo con `ejecutandose`, y no cae al gris del `return` de
-     * abajo. Los dos estados significan lo mismo para el que mira la lista: hay una corrida viva y
-     * no se sabe cómo terminó. Con el gris se veía idéntico a `pendiente` —o sea, a un setup que
-     * nunca corrió— en las tres listas, que es la lectura exactamente opuesta a la real. Es la
-     * misma decisión que ya toma `lead/extra-props/Index.vue`, donde `sin_confirmar` mapea a
-     * 'running' para ocultar el botón de volver a dispararlo.
-     *
-     * @param {string|null} status Estado del setup.
-     * @returns {string} Clase Bootstrap para el badge.
-     */
-    demo_setup_badge_class(status) {
-      if (status === 'exitoso') return 'bg-success'
-      if (status === 'ejecutandose' || status === 'sin_confirmar') return 'bg-warning text-dark'
-      if (status === 'fallido') return 'bg-danger'
-      return 'bg-secondary'
-    },
   },
 }
 </script>
 
 <style scoped>
-/* Filas clickeables del panel de demos agendadas (misma UX que la lista de chats). */
-.demos-agendadas-row {
-  cursor: pointer;
+/* Alto pantalla: resta el padding vertical típico de <main> (p-2 / p-md-3 en App.vue), igual que
+   `.support-view`. La lista y la conversación scrollean cada una por su lado. */
+.leads-view {
+  height: calc(100dvh - 2.5rem);
+  max-height: calc(100dvh - 2.5rem);
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
-/* Contenedor con scroll horizontal cuando la tabla no entra en pantallas angostas. */
-.demos-agendadas-table-wrap {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+/* Teléfono: una sola columna, sin alto fijo; scrollea la página (así funciona el scroll guardado
+   al ir y volver de la conversación). */
+.leads-view--mobile {
+  display: block !important;
+  height: auto;
+  max-height: none;
+  overflow: visible;
 }
 
-/* Ancho mínimo para mantener columnas legibles y forzar scroll horizontal en móvil. */
-.demos-agendadas-table {
-  min-width: 48rem;
-  white-space: nowrap;
+/* Los hijos flex de las dos columnas tienen que poder encogerse para que el scroll sea interno
+   (Bootstrap no trae `min-h-0`). */
+.leads-left,
+.leads-right__conversation,
+.leads-right__overview {
+  min-height: 0;
 }
 
-/* Grid responsive: tres columnas en desktop, apilado en móvil. */
-.demos-grupos-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.5rem;
+.leads-left {
+  width: 30%;
+  min-width: 300px;
+  border-right: 1px solid #e9ecef;
 }
 
-@media (min-width: 768px) {
-  .demos-grupos-grid {
-    grid-template-columns: 1fr 1fr 1fr;
-  }
+.leads-view--mobile .leads-left {
+  width: 100%;
+  min-width: 0;
+  border-right: none;
 }
 
-/* En teléfono los chips y los botones de la derecha comparten una sola fila angosta: los botones
-   no se encogen y los chips se truncan antes de romper la fila. */
+/* Filtros activos arriba de la lista. */
+.leads-left-top {
+  padding: 8px;
+  border-bottom: 1px solid #e9ecef;
+}
+
+/* Columna de la conversación / resumen: min-h-0 + min-w-0 permiten el scroll interno. */
+.leads-right {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+.leads-right__conversation {
+  min-width: 0;
+}
+
+/* El resumen scrollea solo cuando no entra. */
+.leads-right__overview {
+  overflow-y: auto;
+}
+
+/* La conversación embebida ocupa todo el alto que dejan el próximo contacto y el header. */
+.leads-right__conversation :deep(.conversation-view--embedded) {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+/* En teléfono los chips y los botones comparten una fila angosta: los chips se truncan antes de romperla. */
 @media (max-width: 575.98px) {
-  .leads-toolbar .badge {
+  .leads-left-top .badge {
     max-width: 70vw;
     overflow: hidden;
     text-overflow: ellipsis;
