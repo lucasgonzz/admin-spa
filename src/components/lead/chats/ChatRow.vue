@@ -3,6 +3,7 @@
     class="lead-chat-row"
     :class="{
       'lead-chat-row--active': active,
+      'lead-chat-row--pinned': Boolean(row.pinned_at),
       'lead-chat-row--rojo': row.atencion === 'rojo',
       'lead-chat-row--amarillo': row.atencion === 'amarillo',
       'lead-chat-row--unread': row.manually_marked_unread,
@@ -49,12 +50,13 @@
           <span class="lead-chat-row__preview-text">{{ preview }}</span>
         </span>
         <span class="lead-chat-row__meta">
+          <!-- Marca manual de «no leído»: el mismo badge amarillo que usa la lista de Soporte. -->
           <span
             v-if="row.manually_marked_unread"
-            class="unread-dot-badge"
+            class="badge rounded-pill lead-chat-row__marked-unread"
             title="Marcado como no leído"
             aria-label="Marcado como no leído"
-          />
+          >No leído</span>
           <span class="lead-badge lead-chat-row__badge" :style="badge_style" :title="'Estado: ' + estado_texto">
             {{ estado_texto }}
           </span>
@@ -472,13 +474,44 @@ export default {
   outline-offset: -2px;
 }
 
-/* La conversación abierta en el sidebar: mismo verde suave que tenía la fila de la grilla. */
+/* Chat fijado: fondo azul claro y acento azul a la izquierda (igual que un ticket fijado en Soporte). */
+.lead-chat-row--pinned {
+  background: #e7f1ff;
+  box-shadow: inset 3px 0 0 #0d6efd;
+}
+
+.lead-chat-row--pinned:hover {
+  background: #d6e7ff;
+}
+
+/* Marcado como no leído a mano: fondo amarillo (igual que en Soporte). Si además está fijado gana
+   el amarillo y queda el acento azul. */
+.lead-chat-row--unread {
+  background: #fff3bf;
+}
+
+.lead-chat-row--unread:hover {
+  background: #ffec99;
+}
+
+/* La conversación abierta a la derecha: mismo verde suave y acento azul que el ticket seleccionado
+   de Soporte. Va después de fijada/no leída para ganarles cuando coinciden. */
 .lead-chat-row--active {
   background: var(--bs-success-bg-subtle);
+  box-shadow: inset 3px 0 0 #0d6efd;
 }
 
 .lead-chat-row--active:hover {
   background: var(--bs-success-border-subtle);
+}
+
+/* Badge «No leído»: mismo estilo que `.support-marked-unread-badge` de la lista de Soporte. */
+.lead-chat-row__marked-unread {
+  font-size: 0.65rem;
+  line-height: 1.1;
+  padding: 0.25em 0.5em;
+  color: #664d03;
+  background: #ffc107;
 }
 
 /* Semáforo: una franja en el borde izquierdo, visible sin tapar el avatar. */
@@ -536,7 +569,7 @@ export default {
   border: none;
   background: transparent;
   color: var(--bs-body-color);
-  font-weight: 600;
+  font-weight: 700;
   font-size: 0.95rem;
   line-height: 1.25;
   text-align: left;
@@ -559,7 +592,7 @@ export default {
 
 .lead-chat-row__pin {
   flex: 0 0 auto;
-  color: var(--bs-secondary-color);
+  color: #0d6efd;
   font-size: 0.8rem;
 }
 
