@@ -207,6 +207,14 @@
                     class="badge text-bg-secondary"
                     title="No usa el sistema: no se le cobra mensualidad y no suma en lo que falta cobrar."
                   >no paga</span>
+                  <!-- Sistema bloqueado desde el admin (misión cobranza-sincronia-y-bloqueo, 30/11/2026): el check
+                       «Bloquear sistema» de su mensualidad está guardado. Se aplica en el sistema del cliente
+                       con «Enviar al sistema del cliente». La API vieja no manda la clave y el badge no aparece. -->
+                  <span
+                    v-if="cliente.bloquear_sistema"
+                    class="badge text-bg-danger"
+                    title="Sistema bloqueado: sus usuarios no pueden ingresar (se aplica al enviar al sistema del cliente)."
+                  >bloqueado</span>
                 </div>
                 <div v-if="cliente.name && cliente.name !== cliente.nombre" class="cobranzas-tabla__nota">{{ cliente.name }}</div>
                 <div v-if="cliente.cobranzas_observaciones" class="cobranzas-tabla__nota" :title="cliente.cobranzas_observaciones">
