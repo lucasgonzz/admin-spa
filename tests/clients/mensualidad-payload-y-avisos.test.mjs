@@ -76,3 +76,15 @@ test('estado_del_bloqueo: pedido y nunca enviado, o con bloqueo entre los cambio
 test('estado_del_bloqueo: ya enviado, nada pendiente y el cliente no lo confirmó = versión anterior (no dice falta enviar)', () => {
 	assert.equal(sync.estado_del_bloqueo(true, null, [], { soportado: true }), 'version_anterior')
 })
+
+test('estado_del_bloqueo: el cliente respondió y NO aplicó el bloqueo (false) es no_aplicado, no versión anterior', () => {
+	assert.equal(sync.estado_del_bloqueo(true, false, [], { soportado: true }), 'no_aplicado')
+})
+
+test('estado_del_bloqueo: no_aplicado con cambios pendientes de enviar sigue siendo falta_enviar', () => {
+	assert.equal(sync.estado_del_bloqueo(true, false, ['bloquear_sistema'], { soportado: true }), 'falta_enviar')
+})
+
+test('estado_del_bloqueo: version_anterior queda sólo para null', () => {
+	assert.equal(sync.estado_del_bloqueo(true, null, [], { soportado: true }), 'version_anterior')
+})
