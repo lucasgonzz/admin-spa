@@ -53,6 +53,30 @@
         </p>
       </div>
 
+      <!-- Mensajes a leads sin aprobación (misión simulacion-embudo-perfiles, 29/11/2026): prendido por defecto.
+           Prendido, ningún mensaje a un lead espera tu confirmación; apagado vuelve el comportamiento anterior. -->
+      <div class="mb-3 border rounded p-3">
+        <div class="form-check form-switch mb-1">
+          <input
+            id="lead_mensajes_sin_aprobacion"
+            v-model="form.mensajes_sin_aprobacion"
+            type="checkbox"
+            class="form-check-input"
+            role="switch"
+            :disabled="saving"
+            @change="on_input_change"
+          />
+          <label class="form-check-label small fw-semibold" for="lead_mensajes_sin_aprobacion">
+            Mensajes a leads sin aprobación
+          </label>
+        </div>
+        <p class="form-text small text-muted mb-0">
+          Prendido, los mensajes de Martín a los leads salen solos, sin esperar tu confirmación. Si un lead pide hablar
+          con una persona, se te escala (aparece en rojo y primero en la lista de chats). Apagado, vuelve a la
+          verificación de antes.
+        </p>
+      </div>
+
       <!-- Compromisos de contacto y leads de otros medios (misión leads-referidos-compromisos, E2): los tres interruptores nacen apagados. -->
       <div class="mb-3 border rounded p-3">
         <p class="small fw-semibold mb-2">Compromisos de contacto</p>
@@ -351,6 +375,8 @@ export default {
         /* Textos precargados de los anuncios, uno por línea. */
         flujo_textos_precargados: '',
         /* Compromisos de contacto (E2): el motor, la detección con IA y el envío automático nacen apagados. */
+        /* Mensajes a leads sin aprobación: prendido por defecto (decisión de Lucas, 29/11/2026). */
+        mensajes_sin_aprobacion: true,
         compromisos_activo: false,
         compromisos_deteccion_ia: false,
         compromisos_envio_automatico: false,
@@ -465,6 +491,9 @@ export default {
             ? !!data.flujo_entrada_activo
             : false,
         flujo_textos_precargados: (data && data.flujo_textos_precargados) || '',
+        /* Default true: una API vieja no manda la clave y un «Guardar» no debe apagar los mensajes sin aprobación. */
+        mensajes_sin_aprobacion:
+          data && typeof data.mensajes_sin_aprobacion !== 'undefined' ? !!data.mensajes_sin_aprobacion : true,
         /* Default false: una API vieja no manda las claves y un «Guardar» no debe prender el motor. */
         compromisos_activo: data && typeof data.compromisos_activo !== 'undefined' ? !!data.compromisos_activo : false,
         compromisos_deteccion_ia: data && typeof data.compromisos_deteccion_ia !== 'undefined' ? !!data.compromisos_deteccion_ia : false,
@@ -584,6 +613,7 @@ export default {
           auto_activar_verificacion_al_solicitar_disponibilidad: !!self.form.auto_activar_verificacion_al_solicitar_disponibilidad,
           flujo_entrada_activo: !!self.form.flujo_entrada_activo,
           flujo_textos_precargados: self.form.flujo_textos_precargados,
+          mensajes_sin_aprobacion: !!self.form.mensajes_sin_aprobacion,
           compromisos_activo: !!self.form.compromisos_activo,
           compromisos_deteccion_ia: !!self.form.compromisos_deteccion_ia,
           compromisos_envio_automatico: !!self.form.compromisos_envio_automatico,
