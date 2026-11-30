@@ -322,6 +322,11 @@ export default {
      */
     atencion_title() {
       const motivo = this.row.atencion_motivo
+      // Escalado (pidió hablar con una persona u otra escalada): se muestra el motivo si el servidor lo manda.
+      if (motivo === 'escalado') {
+        const detalle = this.row.intervencion_motivo
+        return detalle ? 'Escalado a Lucas: ' + detalle : 'Escalado a Lucas'
+      }
       if (motivo === 'error_envio') {
         return 'Error de envío: hay un mensaje que no salió'
       }
