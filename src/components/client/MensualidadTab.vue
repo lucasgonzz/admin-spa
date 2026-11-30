@@ -79,18 +79,44 @@
               <div class="form-text small">
                 No se le reclaman meses en Cobranzas y no suma en lo que falta cobrar. Después hay que apretar Guardar.
               </div>
+
+              <!-- Bloquear sistema (misión cobranza-sincronia-y-bloqueo, 30/11/2026): al guardar y enviar al
+                   sistema del cliente, ningún usuario puede ingresar y ven un cartel para contactarse con
+                   administración. Se destilda y se vuelve a enviar para restablecerlo. -->
+              <div class="form-check form-switch mt-2">
+                <input
+                  id="mensualidad-bloquear-sistema"
+                  v-model="form.bloquear_sistema"
+                  class="form-check-input"
+                  type="checkbox"
+                />
+                <label class="form-check-label small fw-semibold" for="mensualidad-bloquear-sistema">
+                  Bloquear sistema
+                </label>
+                <span v-if="bloqueo_en_cliente === true" class="badge text-bg-danger ms-2">Sistema bloqueado en el cliente</span>
+              </div>
+              <div class="form-text small">
+                Al guardar y enviar al sistema del cliente, ningún usuario puede ingresar: ven un cartel para contactarse con administración.
+              </div>
+              <div v-if="form.bloquear_sistema && bloqueo_en_cliente !== true" class="form-text small text-warning-emphasis">
+                El bloqueo está guardado pero todavía no se aplicó en el sistema del cliente: falta «Enviar al sistema del cliente».
+              </div>
+              <div v-else-if="!form.bloquear_sistema && bloqueo_en_cliente === true" class="form-text small text-warning-emphasis">
+                El cliente sigue bloqueado: para restablecerlo guardá y presioná «Enviar al sistema del cliente».
+              </div>
             </div>
 
-            <!-- Cantidad de empleados: input principal para clientes viejos, se carga a mano -->
+            <!-- Cantidad de empleados, SOLO LECTURA (misión cobranza-sincronia-y-bloqueo, 30/11/2026): es un
+                 dato que viene del sistema del cliente, no se edita acá. Se actualiza con «Traer datos del
+                 cliente»; se muestra la fecha en que se trajo por última vez. -->
             <div class="col-md-4">
-              <label class="form-label small mb-1 fw-semibold">Cantidad de empleados</label>
-              <input
-                v-model.number="form.cantidad_empleados"
-                type="number"
-                min="0"
-                step="1"
-                class="form-control"
-              />
+              <div class="small mb-1 fw-semibold">Cantidad de empleados</div>
+              <div class="fw-semibold fs-5 lh-sm">{{ form.cantidad_empleados || 0 }}</div>
+              <div class="form-text small">
+                {{ empleados_traidos_at
+                  ? 'Traído del sistema del cliente el ' + fecha_hora_corta(empleados_traidos_at)
+                  : 'Todavía no se trajo del sistema del cliente.' }}
+              </div>
             </div>
 
             <!-- Precios vigentes, SOLO LECTURA (misión modulo-cobranzas, 18/9/2026). Antes se
@@ -138,7 +164,9 @@
               </div>
             </div>
 
-            <!-- Toggles de módulos: se editan a mano (sin datos vivos, salvo el sync opcional del 335).
+            <!-- Toggles de módulos: los decide el admin y «Traer datos del cliente» NUNCA los pisa (misión
+                 cobranza-sincronia-y-bloqueo, 30/11/2026): sólo muestra al lado qué tiene el sistema del
+                 cliente y si difiere de lo que se cobra. Se mandan con «Enviar al sistema del cliente».
                  Los precios individuales de cada módulo ya no se tocan acá: van con la actualización. -->
             <div class="col-12">
               <hr class="my-2" />
@@ -153,6 +181,10 @@
                     />
                     <label class="form-check-label small" for="mensualidad-ecommerce">Ecommerce</label>
                   </div>
+                  <div v-if="diferencia_de('tiene_ecommerce')" class="form-text small" :class="diferencia_de('tiene_ecommerce').difiere ? 'text-warning-emphasis' : ''">
+                    En el sistema del cliente: {{ diferencia_de('tiene_ecommerce').en_el_sistema ? 'activo' : 'inactivo' }}
+                    <template v-if="diferencia_de('tiene_ecommerce').difiere"> — {{ diferencia_de('tiene_ecommerce').texto }}</template>
+                  </div>
                 </div>
                 <div class="col-md-4">
                   <div class="form-check form-switch">
@@ -164,6 +196,10 @@
                     />
                     <label class="form-check-label small" for="mensualidad-mercado-libre">Mercado Libre</label>
                   </div>
+                  <div v-if="diferencia_de('tiene_mercado_libre')" class="form-text small" :class="diferencia_de('tiene_mercado_libre').difiere ? 'text-warning-emphasis' : ''">
+                    En el sistema del cliente: {{ diferencia_de('tiene_mercado_libre').en_el_sistema ? 'activo' : 'inactivo' }}
+                    <template v-if="diferencia_de('tiene_mercado_libre').difiere"> — {{ diferencia_de('tiene_mercado_libre').texto }}</template>
+                  </div>
                 </div>
                 <div class="col-md-4">
                   <div class="form-check form-switch">
@@ -174,6 +210,10 @@
                       type="checkbox"
                     />
                     <label class="form-check-label small" for="mensualidad-tienda-nube">Tienda Nube</label>
+                  </div>
+                  <div v-if="diferencia_de('tiene_tienda_nube')" class="form-text small" :class="diferencia_de('tiene_tienda_nube').difiere ? 'text-warning-emphasis' : ''">
+                    En el sistema del cliente: {{ diferencia_de('tiene_tienda_nube').en_el_sistema ? 'activo' : 'inactivo' }}
+                    <template v-if="diferencia_de('tiene_tienda_nube').difiere"> — {{ diferencia_de('tiene_tienda_nube').texto }}</template>
                   </div>
                 </div>
               </div>
@@ -403,34 +443,60 @@
           </div>
 
           <!-- ============================================================ -->
-          <!-- Sincronización OPCIONAL con la empresa-api del cliente        -->
-          <!-- (prompt 335). Se degrada sola si el cliente no la soporta:    -->
-          <!-- los botones quedan deshabilitados con un aviso, sin romper el -->
-          <!-- flujo de carga manual + guardado de arriba.                  -->
+          <!-- Sincronización con el sistema del cliente (prompt 335; rehecha  -->
+          <!-- en la misión cobranza-sincronia-y-bloqueo, 30/11/2026).         -->
+          <!-- «Traer» sólo lee (empleados + qué tiene activo el sistema);     -->
+          <!-- «Enviar» manda fecha, módulos, bloqueo y precios guardados.     -->
+          <!-- Sólo se deshabilita para siempre si falta configuración o la    -->
+          <!-- versión del cliente es anterior; un error transitorio deja      -->
+          <!-- reintentar.                                                     -->
           <!-- ============================================================ -->
-          <div class="d-flex flex-wrap gap-2 align-items-center mt-3 border-top pt-3">
-            <button
-              type="button"
-              class="btn btn-outline-secondary btn-sm"
-              :disabled="sync_no_soportado || trayendo_del_cliente"
-              :title="sync_no_soportado ? sync_no_soportado_motivo : ''"
-              @click="traer_del_cliente"
-            >
-              {{ trayendo_del_cliente ? 'Trayendo...' : 'Traer datos del cliente' }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline-secondary btn-sm"
-              :disabled="sync_no_soportado || actualizando_en_cliente"
-              :title="sync_no_soportado ? sync_no_soportado_motivo : ''"
-              @click="actualizar_en_cliente"
-            >
-              {{ actualizando_en_cliente ? 'Actualizando...' : 'Actualizar fecha en el cliente' }}
-            </button>
-            <!-- Aviso cuando ya se detectó que el cliente no soporta sincronización -->
-            <span v-if="sync_no_soportado" class="text-muted small fst-italic">
+          <div class="mensualidad-sync border-top pt-3 mt-3">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                :disabled="sync_no_soportado || trayendo_del_cliente || actualizando_en_cliente || saving"
+                title="Trae los empleados y muestra qué tiene activo el sistema. No cambia e-commerce, Mercado Libre, Tienda Nube ni el bloqueo."
+                @click="traer_del_cliente"
+              >
+                {{ trayendo_del_cliente ? 'Trayendo...' : 'Traer datos del cliente' }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="sync_no_soportado || actualizando_en_cliente || trayendo_del_cliente || saving"
+                title="Manda la fecha de próximo pago, los módulos que se cobran, el bloqueo y los precios."
+                @click="enviar_al_cliente"
+              >
+                {{ actualizando_en_cliente ? 'Enviando...' : 'Enviar al sistema del cliente' }}
+              </button>
+            </div>
+            <div class="form-text small mt-1">
+              «Traer» sólo lee el sistema del cliente (empleados y qué módulos tiene activos); «Enviar» le manda la fecha, los módulos que se cobran, el bloqueo y los precios guardados.
+            </div>
+            <!-- Motivo por el que los botones quedaron deshabilitados (permanente) -->
+            <div v-if="sync_no_soportado" class="alert alert-warning py-2 small mt-2 mb-0">
               {{ sync_no_soportado_motivo }}
-            </span>
+            </div>
+            <!-- Error transitorio de la última acción: se puede reintentar -->
+            <div v-else-if="sync_error_texto" class="alert alert-danger py-2 small mt-2 mb-0">
+              {{ sync_error_texto }}
+            </div>
+            <!-- Resultado del último envío hecho en esta sesión: queda visible después de cerrar el toast -->
+            <div v-if="resultado_envio_texto" class="alert py-2 small mt-2 mb-0" :class="resultado_envio_ok ? 'alert-success' : 'alert-danger'">
+              {{ resultado_envio_texto }}
+            </div>
+            <!-- Estado de lo guardado respecto de lo enviado -->
+            <ul class="small text-muted ps-3 mt-2 mb-0">
+              <li v-if="campos_pendientes_de_guardar.length" class="text-warning-emphasis">
+                Cambios sin guardar: {{ nombres_de_campos(campos_pendientes_de_guardar) }}. Apretá Guardar antes de enviar.
+              </li>
+              <li v-if="cambios_sin_enviar.length">
+                Cambios guardados sin enviar al cliente: {{ nombres_de_campos(cambios_sin_enviar) }}.
+              </li>
+              <li>{{ texto_ultimo_envio(ultimo_envio) }}</li>
+            </ul>
           </div>
           <!-- Las operaciones del mes (ventas + compras + gastos) que trae «Traer datos del cliente»
                desde la 4.3.28 del sistema (C5, programa «Prueba gratuita de 7 días», 3/11/2026) y la
@@ -829,6 +895,16 @@ import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadg
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
    método `formatear_fecha` para timestamps con hora (`created_at`), y el de meses.js es para fechas
    sin hora (`YYYY-MM-DD`), que con `new Date()` en UTC-3 corren un día. */
+import {
+  campos_sin_guardar,
+  deshabilita_sincronizacion,
+  diferencias_con_el_sistema,
+  etiqueta_de_campo,
+  fecha_hora_corta,
+  texto_del_motivo,
+  texto_resultado_envio,
+  texto_ultimo_envio,
+} from '@/utils/mensualidad_sincronizacion'
 import { etiqueta_larga, formatear_fecha as formatear_fecha_sin_hora, hoy_iso, mes_corriente, primer_dia_de, texto_hace_meses } from '@/components/cobranzas/meses'
 
 /**
@@ -934,8 +1010,26 @@ export default {
       cargando_facturas: false,
       // true mientras se consultan los conteos vivos del cliente (botón "Traer datos del cliente").
       trayendo_del_cliente: false,
-      // true mientras se empuja la fecha/precios al cliente (botón "Actualizar fecha en el cliente").
+      // true mientras se envía al cliente la fecha, módulos, bloqueo y precios (botón "Enviar al sistema del cliente").
       actualizando_en_cliente: false,
+      // ---- Sincronización con el sistema del cliente (misión cobranza-sincronia-y-bloqueo, 30/11/2026) ----
+      // Lo último que guardó el backend (copia del form al aplicar el snapshot): sirve para detectar cambios sin guardar.
+      guardado: null,
+      // ISO de cuándo se trajo por última vez la cantidad de empleados del sistema del cliente (null = nunca).
+      empleados_traidos_at: null,
+      // Último intento de envío al cliente que registró el backend (null = nunca se envió).
+      ultimo_envio: null,
+      // true/false = lo que confirmó el último envío aplicado sobre el bloqueo; null = el cliente no lo confirmó.
+      bloqueo_en_cliente: null,
+      // Claves de campos ya guardados en el admin que difieren de lo último enviado al cliente.
+      cambios_sin_enviar: [],
+      // Lo que trajo «Traer datos del cliente» (snapshot del backend), para mostrar qué tiene activo el sistema.
+      traido_del_cliente: null,
+      // Resultado del último envío hecho en esta sesión (texto persistente) y si salió bien.
+      resultado_envio_texto: '',
+      resultado_envio_ok: false,
+      // Texto claro del último error transitorio de traer/enviar (vacío = sin error).
+      sync_error_texto: '',
       /**
        * null mientras no se detectó todavía si el cliente soporta la sincronización
        * (prompt 335); true si ya se comprobó que NO la soporta (versión antigua de
@@ -962,6 +1056,7 @@ export default {
         mensualidad_inicio: '',
         precio_plan: 0,
         precio_por_cuenta: 0,
+        // Sólo lectura: viene del sistema del cliente (se muestra, no se manda al guardar).
         cantidad_empleados: 0,
         tiene_ecommerce: false,
         tiene_mercado_libre: false,
@@ -977,6 +1072,8 @@ export default {
         facturar_consumidor_final: false,
         // true = el cliente no usa el sistema y no paga mensualidad: Cobranzas no lo cuenta como deuda.
         no_paga_mensualidad: false,
+        // true = al guardar y enviar al cliente, su sistema queda bloqueado (nadie puede ingresar).
+        bloquear_sistema: false,
       },
       // Valor de `facturar_consumidor_final` que el backend tiene GUARDADO (el último snapshot). El
       // backend factura lo guardado, no lo que está sin guardar en el form: el confirm() de
@@ -985,6 +1082,20 @@ export default {
     }
   },
   computed: {
+    /**
+     * Campos enviables que el form cambió y todavía no se guardaron (para avisar antes de enviar).
+     * @returns {string[]}
+     */
+    campos_pendientes_de_guardar() {
+      return campos_sin_guardar(this.form, this.guardado)
+    },
+    /**
+     * Qué tiene activo el sistema del cliente en cada módulo y si difiere de lo cobrado (vacío hasta «Traer»).
+     * @returns {Object[]}
+     */
+    diferencias_modulos() {
+      return diferencias_con_el_sistema(this.traido_del_cliente, this.form)
+    },
     /**
      * El mes cuyos pagos están desplegados (null si ninguno). La lista vive debajo de la tabla,
      * así que se resuelve por período y no dentro del v-for.
@@ -1100,6 +1211,10 @@ export default {
         // Nuevo cliente: se vuelve a detectar el soporte de sincronización desde cero.
         this.sync_no_soportado = false
         this.sync_no_soportado_motivo = ''
+        // Y lo traído/enviado del cliente anterior no se arrastra.
+        this.traido_del_cliente = null
+        this.resultado_envio_texto = ''
+        this.sync_error_texto = ''
       }
     },
   },
@@ -1599,7 +1714,16 @@ export default {
         facturar_consumidor_final: !!snapshot.facturar_consumidor_final,
         // Una API vieja tampoco manda esta clave: se lee como false (el cliente paga).
         no_paga_mensualidad: !!snapshot.no_paga_mensualidad,
+        // Una API vieja no manda la clave: se lee como false (sistema habilitado).
+        bloquear_sistema: !!snapshot.bloquear_sistema,
       }
+      // Copia de lo guardado, para avisar de cambios sin guardar antes de enviar.
+      this.guardado = Object.assign({}, this.form)
+      // Estado de la sincronización: una API vieja no manda estas claves y quedan en su valor neutro.
+      this.empleados_traidos_at = snapshot.cantidad_empleados_traida_at || null
+      this.ultimo_envio = snapshot.ultimo_envio && typeof snapshot.ultimo_envio === 'object' ? snapshot.ultimo_envio : null
+      this.bloqueo_en_cliente = typeof snapshot.bloqueo_en_cliente === 'boolean' ? snapshot.bloqueo_en_cliente : null
+      this.cambios_sin_enviar = Array.isArray(snapshot.cambios_sin_enviar) ? snapshot.cambios_sin_enviar : []
       // Lo que quedó guardado en el backend (ver `consumidor_final_guardado` en data()).
       this.consumidor_final_guardado = !!snapshot.facturar_consumidor_final
       this.record_total_mensualidad = Number(snapshot.total_mensualidad || 0)
@@ -1625,6 +1749,14 @@ export default {
       this.form.precio_ecommerce = opcional(snapshot.precio_ecommerce)
       this.form.precio_mercado_libre = opcional(snapshot.precio_mercado_libre)
       this.form.precio_tienda_nube = opcional(snapshot.precio_tienda_nube)
+      // Los precios recién guardados también pasan a ser «lo guardado» (no son cambios sin guardar).
+      if (this.guardado) {
+        this.guardado.precio_plan = this.form.precio_plan
+        this.guardado.precio_por_cuenta = this.form.precio_por_cuenta
+        this.guardado.precio_ecommerce = this.form.precio_ecommerce
+        this.guardado.precio_mercado_libre = this.form.precio_mercado_libre
+        this.guardado.precio_tienda_nube = this.form.precio_tienda_nube
+      }
       this.record_total_mensualidad = Number(snapshot.total_mensualidad || 0)
       if (snapshot.actualizacion) {
         this.resumen_actualizacion = snapshot.actualizacion
@@ -1636,9 +1768,12 @@ export default {
      * @returns {Object}
      */
     armar_payload_mensualidad() {
-      return Object.assign({}, this.form, {
+      const payload = Object.assign({}, this.form, {
         mensualidad_inicio: this.form.mensualidad_inicio ? primer_dia_de(this.form.mensualidad_inicio) : null,
       })
+      // La cantidad de empleados es un dato del sistema del cliente (sólo lectura): no se manda.
+      delete payload.cantidad_empleados
+      return payload
     },
     /**
      * Suma o resta un mes a `form.payment_expired_at`, cuidando el overflow
@@ -1667,15 +1802,16 @@ export default {
      * Guarda los inputs de mensualidad + fecha + datos fiscales
      * (PUT admin/client/{id}/mensualidad). El total definitivo lo confirma
      * siempre el backend (ClientMensualidadService::calcular_total).
-     * @returns {void}
+     * @returns {Promise<boolean>} Resuelve true si se guardó y false si falló o no hay cliente
+     *   (nunca rechaza); lo usa «Enviar al sistema del cliente» para encadenar el envío.
      */
     guardar() {
       const self = this
       if (!this.record || !this.record.id) {
-        return
+        return Promise.resolve(false)
       }
       self.saving = true
-      api
+      return api
         .put('/client/' + this.record.id + '/mensualidad', self.armar_payload_mensualidad())
         .then(function (res) {
           self.aplicar_snapshot(res.data || {})
@@ -1688,12 +1824,14 @@ export default {
               variant: 'success',
             },
           }))
+          return true
         })
         .catch(function () {
           self.saving = false
           window.dispatchEvent(new CustomEvent('admin-spa-toast', {
             detail: { message: 'No se pudo guardar la mensualidad.', variant: 'danger' },
           }))
+          return false
         })
     },
     /**
@@ -1933,11 +2071,10 @@ export default {
         })
     },
     /**
-     * Trae del empresa-api del cliente los conteos vivos (empleados,
-     * ecommerce, mercado libre, tienda nube) y los precarga en el formulario
-     * para que Lucas los revise y confirme con "Guardar" (prompt 335, capa
-     * opcional). Si el cliente no soporta sincronización (versión vieja o
-     * sin api_url/api_key), deshabilita los botones con el aviso devuelto.
+     * «Traer datos del cliente»: lee del sistema del cliente la cantidad de empleados (se guarda sola en el
+     * admin) y qué módulos tiene activos. NUNCA cambia e-commerce, Mercado Libre, Tienda Nube ni el bloqueo:
+     * esos los decide el admin; sólo se muestra al lado de cada uno qué tiene el sistema y si difiere.
+     * (POST client/{id}/mensualidad/sincronizar-empleados; el backend contesta 200 y dice si pudo.)
      * @returns {void}
      */
     traer_del_cliente() {
@@ -1946,109 +2083,184 @@ export default {
         return
       }
       self.trayendo_del_cliente = true
+      self.sync_error_texto = ''
       api
-        .post('/client/' + this.record.id + '/mensualidad/traer-del-cliente')
+        .post('/client/' + this.record.id + '/mensualidad/sincronizar-empleados', {}, { silent_error: true })
         .then(function (res) {
           const data = res.data || {}
           self.trayendo_del_cliente = false
           if (!data.soportado) {
-            self.marcar_sync_no_soportado(data.error)
+            self.registrar_fallo_de_sincronizacion(data)
             return
           }
-          // Las operaciones del mes y la cuota sugerida (C5): se muestran, no se escriben en el form.
-          self.operaciones_del_cliente = data.operaciones_mes && typeof data.operaciones_mes === 'object' ? data.operaciones_mes : null
-          self.cuota_sugerida = self.operaciones_del_cliente && data.cuota_sugerida && typeof data.cuota_sugerida === 'object' ? data.cuota_sugerida : null
-          // Se rellenan solo cantidad de empleados y toggles de módulos (conteos vivos);
-          // los precios y datos fiscales los revisa Lucas antes de Guardar.
+          // El backend ya guardó los empleados: se vuelca su estado SIN pisar lo que se esté editando
+          // (fecha, módulos, bloqueo y fiscales del form quedan como están).
+          self.aplicar_estado_de_sincronizacion(data.estado)
           self.form.cantidad_empleados = Number(data.cantidad_empleados || 0)
-          self.form.tiene_ecommerce = !!data.tiene_ecommerce
-          self.form.tiene_mercado_libre = !!data.tiene_mercado_libre
-          self.form.tiene_tienda_nube = !!data.tiene_tienda_nube
+          if (self.guardado) {
+            self.guardado.cantidad_empleados = self.form.cantidad_empleados
+          }
+          self.empleados_traidos_at = data.cantidad_empleados_traida_at || self.empleados_traidos_at
+          if (data.total_mensualidad !== null && data.total_mensualidad !== undefined) {
+            self.record_total_mensualidad = Number(data.total_mensualidad || 0)
+          }
+          // Lo que informa el sistema del cliente (módulos activos, operaciones del mes, datos fiscales).
+          const snapshot = data.snapshot && typeof data.snapshot === 'object' ? data.snapshot : {}
+          self.traido_del_cliente = snapshot
+          // Las operaciones del mes y la cuota sugerida (C5): se muestran, no se escriben en el form.
+          self.operaciones_del_cliente = snapshot.operaciones_mes && typeof snapshot.operaciones_mes === 'object' ? snapshot.operaciones_mes : null
+          self.cuota_sugerida = self.operaciones_del_cliente && snapshot.cuota_sugerida && typeof snapshot.cuota_sugerida === 'object' ? snapshot.cuota_sugerida : null
           // Datos fiscales: solo se precargan los campos que están vacíos en admin, sin pisar lo ya cargado.
-          if (data.afip_information) {
-            if (!self.form.afip_cuit && data.afip_information.cuit) {
-              self.form.afip_cuit = data.afip_information.cuit
+          const afip = snapshot.afip_information
+          if (afip) {
+            if (!self.form.afip_cuit && afip.cuit) {
+              self.form.afip_cuit = afip.cuit
             }
-            if (!self.form.afip_razon_social && data.afip_information.razon_social) {
-              self.form.afip_razon_social = data.afip_information.razon_social
+            if (!self.form.afip_razon_social && afip.razon_social) {
+              self.form.afip_razon_social = afip.razon_social
             }
-            if (!self.form.afip_condicion_iva && data.afip_information.condicion_iva) {
-              self.form.afip_condicion_iva = data.afip_information.condicion_iva
+            if (!self.form.afip_condicion_iva && afip.condicion_iva) {
+              self.form.afip_condicion_iva = afip.condicion_iva
             }
-            if (!self.form.afip_domicilio && data.afip_information.domicilio_comercial) {
-              self.form.afip_domicilio = data.afip_information.domicilio_comercial
+            if (!self.form.afip_domicilio && afip.domicilio_comercial) {
+              self.form.afip_domicilio = afip.domicilio_comercial
             }
           }
           window.dispatchEvent(new CustomEvent('admin-spa-toast', {
             detail: {
-              message: 'Datos traídos del cliente. Revisá y presioná Guardar para confirmarlos.',
+              message: 'Datos traídos del cliente: ' + self.form.cantidad_empleados + ' empleados. Los módulos y el bloqueo no se tocaron.',
               variant: 'success',
             },
           }))
         })
         .catch(function () {
           self.trayendo_del_cliente = false
-          window.dispatchEvent(new CustomEvent('admin-spa-toast', {
-            detail: { message: 'No se pudo consultar la mensualidad del cliente.', variant: 'danger' },
-          }))
+          self.sync_error_texto = 'No se pudo consultar el sistema del cliente. Probá de nuevo.'
         })
     },
     /**
-     * Empuja al empresa-api del cliente la fecha de próximo pago y los
-     * precios actuales ya guardados en admin (prompt 335, capa opcional),
-     * previa confirmación porque sobrescribe datos en el sistema del
-     * cliente. Si no soporta sincronización, deshabilita los botones con el
-     * aviso devuelto.
+     * «Enviar al sistema del cliente»: manda lo GUARDADO en el admin (fecha de próximo pago, módulos que se
+     * cobran, bloqueo y precios). Si el formulario tiene cambios sin guardar, avisa y ofrece guardarlos y
+     * enviarlos juntos; si el bloqueo está activo, pide una confirmación explícita con el nombre del cliente.
      * @returns {void}
      */
-    actualizar_en_cliente() {
+    enviar_al_cliente() {
       const self = this
-      if (!this.record || !this.record.id || this.sync_no_soportado) {
+      if (!this.record || !this.record.id || this.sync_no_soportado || this.actualizando_en_cliente) {
         return
       }
-      const confirmado = window.confirm(
-        '¿Actualizar la fecha de próximo pago y los precios en el sistema de ' +
-          (this.record.company_name || this.record.name || 'este cliente') +
-          '?'
-      )
-      if (!confirmado) {
+      const nombre = this.record.company_name || this.record.name || 'este cliente'
+      const pendientes = this.campos_pendientes_de_guardar
+      // Qué se va a mandar: si hay cambios sin guardar, lo que va a quedar después de guardarlos.
+      const va_a_bloquear = !!this.form.bloquear_sistema
+      let pregunta = ''
+      if (pendientes.length) {
+        pregunta += 'Hay cambios sin guardar (' + this.nombres_de_campos(pendientes) + '). ¿Guardarlos y enviarlos al sistema de ' + nombre + '?'
+      } else {
+        pregunta += '¿Enviar al sistema de ' + nombre + ' la fecha de próximo pago, los módulos que se cobran, el bloqueo y los precios?'
+      }
+      if (va_a_bloquear) {
+        pregunta += '\n\nATENCIÓN: vas a BLOQUEAR el sistema de ' + nombre + '. Ningún usuario va a poder ingresar hasta que lo restablezcas.'
+      }
+      if (!window.confirm(pregunta)) {
         return
       }
+      // Con cambios sin guardar se guarda primero; si el guardado falla no se envía nada.
+      const antes = pendientes.length ? self.guardar() : Promise.resolve(true)
+      antes.then(function (guardado_ok) {
+        if (!guardado_ok) {
+          return
+        }
+        self.ejecutar_envio_al_cliente()
+      })
+    },
+    /**
+     * Hace el POST de envío (client/{id}/mensualidad/actualizar-en-cliente) y deja el resultado visible:
+     * toast + línea persistente con fecha, total y «BLOQUEADO» sólo si el cliente lo confirmó. Un error
+     * transitorio muestra el motivo y deja reintentar.
+     * @returns {void}
+     */
+    ejecutar_envio_al_cliente() {
+      const self = this
       self.actualizando_en_cliente = true
+      self.sync_error_texto = ''
       api
-        .post('/client/' + this.record.id + '/mensualidad/actualizar-en-cliente')
+        .post('/client/' + this.record.id + '/mensualidad/actualizar-en-cliente', {}, { silent_error: true })
         .then(function (res) {
           const data = res.data || {}
           self.actualizando_en_cliente = false
+          // El backend devuelve el estado actualizado (último envío, bloqueo confirmado, cambios sin enviar).
+          self.aplicar_estado_de_sincronizacion(data.estado)
           if (!data.soportado) {
-            self.marcar_sync_no_soportado(data.error)
+            self.resultado_envio_texto = ''
+            self.registrar_fallo_de_sincronizacion(data)
             return
           }
+          self.resultado_envio_texto = texto_resultado_envio(data)
+          // Verde sólo si el bloqueo pedido quedó confirmado; si no, queda como aviso.
+          self.resultado_envio_ok = !(data.enviado && data.enviado.bloquear_sistema === true && !(data.aplicado && data.aplicado.bloqueo === true))
+          if (data.total_mensualidad !== null && data.total_mensualidad !== undefined) {
+            self.record_total_mensualidad = Number(data.total_mensualidad || 0)
+          }
           window.dispatchEvent(new CustomEvent('admin-spa-toast', {
-            detail: {
-              message: 'Fecha y precios actualizados en el sistema del cliente.',
-              variant: 'success',
-            },
+            detail: { message: self.resultado_envio_texto, variant: self.resultado_envio_ok ? 'success' : 'warning' },
           }))
         })
         .catch(function () {
           self.actualizando_en_cliente = false
-          window.dispatchEvent(new CustomEvent('admin-spa-toast', {
-            detail: { message: 'No se pudo actualizar la mensualidad en el cliente.', variant: 'danger' },
-          }))
+          self.resultado_envio_texto = ''
+          self.sync_error_texto = 'No se pudo enviar al sistema del cliente. Probá de nuevo.'
         })
     },
     /**
-     * Marca el cliente actual como no soportado para sincronización,
-     * deshabilitando ambos botones con el motivo devuelto por el backend
-     * (versión antigua de empresa-api o configuración faltante).
-     * @param {string} [motivo]
+     * Vuelca al tab el estado de sincronización que devuelve el backend (último envío, bloqueo confirmado por
+     * el cliente, cambios sin enviar, fecha de traída de empleados) sin tocar el formulario.
+     * @param {Object|undefined} estado Snapshot de la mensualidad; un backend viejo no lo manda.
      * @returns {void}
      */
-    marcar_sync_no_soportado(motivo) {
-      this.sync_no_soportado = true
-      this.sync_no_soportado_motivo = motivo || 'Este cliente todavía no soporta sincronización — cargá los datos a mano.'
+    aplicar_estado_de_sincronizacion(estado) {
+      if (!estado || typeof estado !== 'object') {
+        return
+      }
+      this.empleados_traidos_at = estado.cantidad_empleados_traida_at || null
+      this.ultimo_envio = estado.ultimo_envio && typeof estado.ultimo_envio === 'object' ? estado.ultimo_envio : null
+      this.bloqueo_en_cliente = typeof estado.bloqueo_en_cliente === 'boolean' ? estado.bloqueo_en_cliente : null
+      this.cambios_sin_enviar = Array.isArray(estado.cambios_sin_enviar) ? estado.cambios_sin_enviar : []
     },
+    /**
+     * Muestra un fallo de traer/enviar con texto claro. Sólo deshabilita los botones si el motivo es
+     * permanente (sin configuración o versión anterior); un error transitorio deja reintentar.
+     * @param {Object} data Respuesta del backend con `motivo`, `error` y `reintentable`.
+     * @returns {void}
+     */
+    registrar_fallo_de_sincronizacion(data) {
+      const texto = texto_del_motivo(data.motivo, data.error)
+      if (deshabilita_sincronizacion(data.motivo)) {
+        this.sync_no_soportado = true
+        this.sync_no_soportado_motivo = texto
+        return
+      }
+      this.sync_error_texto = texto
+    },
+    /**
+     * Fila de «qué tiene el sistema del cliente» para un toggle de módulo (null si todavía no se trajo).
+     * @param {string} clave `tiene_ecommerce`, `tiene_mercado_libre` o `tiene_tienda_nube`.
+     * @returns {Object|null}
+     */
+    diferencia_de(clave) {
+      return this.diferencias_modulos.find(function (fila) { return fila.clave === clave }) || null
+    },
+    /**
+     * Lista de claves de campos como texto legible («Fecha de próximo pago, Ecommerce»).
+     * @param {string[]} claves
+     * @returns {string}
+     */
+    nombres_de_campos(claves) {
+      return claves.map(etiqueta_de_campo).join(', ')
+    },
+    // Helpers de formato expuestos al template (viven en utils/mensualidad_sincronizacion.js).
+    fecha_hora_corta,
+    texto_ultimo_envio,
   },
 }
 </script>
