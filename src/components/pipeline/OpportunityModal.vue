@@ -96,6 +96,18 @@
         </dl>
       </section>
 
+      <!--
+        Prueba gratuita (misión ficha-lead-prueba): sólo para un lead. Días, fecha de fin y link del sistema; el perfil
+        «Sólo Leads» ve los valores y carga el link, pero no cambia días ni fecha. Al guardar la ficha se recarga.
+      -->
+      <prueba-en-ficha
+        v-if="opportunity.subject_type === 'lead' && opportunity.lead_id && !subject.missing"
+        :key="'prueba-' + opportunity.lead_id"
+        :lead_id="opportunity.lead_id"
+        :solo_lectura="es_perfil_solo_leads"
+        @cambiada="load(true)"
+      />
+
       <!-- Responsable y próxima acción -->
       <section class="pl-ficha__block pl-ficha__grid" :class="{ 'pl-ficha__grid--single': es_perfil_solo_leads }">
         <div v-if="!es_perfil_solo_leads">
@@ -433,6 +445,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 // 🔴 Compartido con la pestaña Resumen del lead, que es su primer uso: acá se consume tal cual.
 import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
 import CompromisoVigente from '@/components/lead/CompromisoVigente.vue'
+import PruebaEnFicha from '@/components/prueba/PruebaEnFicha.vue'
 import ConversationChannels from '@/components/pipeline/ConversationChannels.vue'
 import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
 import GrabacionDeLlamada from '@/components/lead/GrabacionDeLlamada.vue'
@@ -505,7 +518,7 @@ const ETIQUETAS_DE_ACTIVIDAD = {
  */
 export default {
   name: 'PipelineOpportunityModal',
-  components: { BaseModal, CallSummaryPanel, CompromisoVigente, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
+  components: { BaseModal, CallSummaryPanel, CompromisoVigente, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, PruebaEnFicha, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
   props: {
     /** Visibilidad del modal. */
     show: { type: Boolean, default: true },
