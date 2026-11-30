@@ -234,3 +234,38 @@ export function diferencias_con_el_sistema(traido, form) {
 		return { clave: item.clave, nombre: item.nombre, en_el_sistema: activo, cobrado: cobrado, difiere: difiere, texto: texto }
 	})
 }
+
+/**
+ * Fecha y hora ISO a «dd/mm hh:mm» (hora local del navegador), para la línea de último envío / último traído.
+ * @param {string|null|undefined} iso Fecha ISO 8601 que manda el backend.
+ * @returns {string} Cadena vacía si no hay fecha o no se puede interpretar.
+ */
+export function fecha_hora_corta(iso) {
+	if (!iso) {
+		return ''
+	}
+	const fecha = new Date(iso)
+	if (isNaN(fecha.getTime())) {
+		return ''
+	}
+	const dos = function (n) { return String(n).padStart(2, '0') }
+	return dos(fecha.getDate()) + '/' + dos(fecha.getMonth() + 1) + '/' + fecha.getFullYear() + ' ' + dos(fecha.getHours()) + ':' + dos(fecha.getMinutes())
+}
+
+/**
+ * Línea «Último envío: …» a partir de `ultimo_envio` del estado de la mensualidad. Tolera claves ausentes
+ * (un backend que todavía no guarda el intento devuelve null).
+ * @param {Object|null} ultimo_envio Último intento de envío guardado por el backend.
+ * @returns {string} «Nunca se envió desde el admin.» si no hay intento.
+ */
+export function texto_ultimo_envio(ultimo_envio) {
+	if (!ultimo_envio || typeof ultimo_envio !== 'object') {
+		return 'Nunca se envió desde el admin.'
+	}
+	const cuando = fecha_hora_corta(ultimo_envio.enviado_at)
+	const prefijo = 'Último envío' + (cuando ? ': ' + cuando : '') + ' — '
+	if (ultimo_envio.soportado === false) {
+		return prefijo + 'falló. ' + texto_del_motivo(ultimo_envio.motivo, ultimo_envio.error)
+	}
+	return prefijo + 'aplicado.'
+}
