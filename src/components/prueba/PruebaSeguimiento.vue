@@ -142,7 +142,7 @@
             </p>
             <ul v-if="datos.envios && datos.envios.length" class="list-unstyled small mb-3 prueba-envios">
               <li v-for="envio in datos.envios" :key="envio.id" class="d-flex flex-wrap gap-2 py-1 border-bottom">
-                <span class="badge" :class="clase_estado(envio.estado)">{{ envio.estado }}</span>
+                <span class="badge" :class="clase_estado(envio.estado_entrega || envio.estado)">{{ estado_del_envio(envio) }}</span>
                 <span class="flex-grow-1 text-truncate">{{ nombre_del_envio(envio) }}</span>
                 <span class="text-muted text-nowrap">{{ fecha(envio.enviado_at || envio.created_at) }}</span>
               </li>
@@ -419,6 +419,8 @@ export default {
       }
       /* Envíos de la misión prueba-e2e-campana-imperio: encuesta, día 5, correos y lo que queda en el sistema. */
       const fijos = {
+        cc_prueba_primer_recorrido_soporte: 'Bienvenida de Martín (WhatsApp)',
+        cc_prueba_primer_recorrido_asistente: 'Bienvenida del asistente personal (WhatsApp)',
         cc_prueba_fin_encuesta: 'Encuesta de fin de prueba (WhatsApp)',
         cc_prueba_encuesta_contrato: 'Encuesta al que contrató (WhatsApp)',
         cc_prueba_dia_5: 'Aviso de que le quedan pocos días (WhatsApp)',
@@ -438,9 +440,14 @@ export default {
       }
       return envio.plantilla
     },
+    /** Si el proveedor ya informó la entrega, muestra ese estado antes que el de la cola. */
+    estado_del_envio(envio) {
+      const etiquetas = { entregado: 'entregado', leido: 'leído', fallido: 'fallido' }
+      return etiquetas[envio.estado_entrega] || envio.estado
+    },
     /** Color del badge de estado de un envío. */
     clase_estado(estado) {
-      if (estado === 'enviado') {
+      if (['enviado', 'entregado', 'leido'].includes(estado)) {
         return 'bg-success'
       }
       if (estado === 'en_cola') {
