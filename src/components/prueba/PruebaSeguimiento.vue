@@ -131,7 +131,10 @@
             <div class="fw-semibold mb-2">Mensajes de la prueba</div>
             <p class="small mb-2">
               Bienvenida de Martín:
-              <span v-if="datos.bienvenida_enviada" class="text-success">enviada{{ datos.bienvenida_at ? ' el ' + fecha(datos.bienvenida_at) : '' }}</span>
+              <span v-if="bienvenida_del_recorrido" class="badge" :class="clase_estado(bienvenida_del_recorrido.estado_entrega || bienvenida_del_recorrido.estado)">
+                {{ estado_del_envio(bienvenida_del_recorrido) }}
+              </span>
+              <span v-else-if="datos.bienvenida_enviada" class="text-success">enviada{{ datos.bienvenida_at ? ' el ' + fecha(datos.bienvenida_at) : '' }}</span>
               <span v-else-if="datos.bienvenida_en_cola" class="text-warning">en cola (espera que Meta apruebe la plantilla)</span>
               <span v-else class="text-muted">todavía no salió</span>
             </p>
@@ -247,6 +250,11 @@ export default {
     }
   },
   computed: {
+    /** Prioriza el estado de entrega del saludo nuevo en su resumen. */
+    bienvenida_del_recorrido() {
+      const envios = this.datos && this.datos.envios
+      return envios ? envios.find(envio => envio.plantilla === 'cc_prueba_primer_recorrido_soporte') : null
+    },
     /** Devuelve el porcentaje informado por la instancia o null si la prueba aún no lo expone. */
     porcentaje_del_recorrido() {
       const progreso = this.datos && this.datos.primer_recorrido
@@ -443,6 +451,10 @@ export default {
     /** Si el proveedor ya informó la entrega, muestra ese estado antes que el de la cola. */
     estado_del_envio(envio) {
       const etiquetas = { entregado: 'entregado', leido: 'leído', fallido: 'fallido' }
+      if (!etiquetas[envio.estado_entrega] && envio.estado === 'enviado'
+        && envio.plantilla.startsWith('cc_prueba_primer_recorrido_')) {
+        return 'pendiente de entrega'
+      }
       return etiquetas[envio.estado_entrega] || envio.estado
     },
     /** Color del badge de estado de un envío. */
