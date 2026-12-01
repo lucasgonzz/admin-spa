@@ -131,7 +131,7 @@
             <div class="fw-semibold mb-2">Mensajes de la prueba</div>
             <p class="small mb-2">
               Bienvenida de Martín:
-              <span v-if="bienvenida_del_recorrido" class="badge" :class="clase_estado(bienvenida_del_recorrido.estado_entrega || bienvenida_del_recorrido.estado)">
+              <span v-if="bienvenida_del_recorrido" class="badge" :class="clase_estado(bienvenida_del_recorrido.estado_entrega || bienvenida_del_recorrido.estado)" :title="bienvenida_del_recorrido.detalle">
                 {{ estado_del_envio(bienvenida_del_recorrido) }}
               </span>
               <span v-else-if="datos.bienvenida_enviada" class="text-success">enviada{{ datos.bienvenida_at ? ' el ' + fecha(datos.bienvenida_at) : '' }}</span>
@@ -145,7 +145,7 @@
             </p>
             <ul v-if="datos.envios && datos.envios.length" class="list-unstyled small mb-3 prueba-envios">
               <li v-for="envio in datos.envios" :key="envio.id" class="d-flex flex-wrap gap-2 py-1 border-bottom">
-                <span class="badge" :class="clase_estado(envio.estado_entrega || envio.estado)">{{ estado_del_envio(envio) }}</span>
+                <span class="badge" :class="clase_estado(envio.estado_entrega || envio.estado)" :title="envio.detalle">{{ estado_del_envio(envio) }}</span>
                 <span class="flex-grow-1 text-truncate">{{ nombre_del_envio(envio) }}</span>
                 <span class="text-muted text-nowrap">{{ fecha(envio.enviado_at || envio.created_at) }}</span>
               </li>
@@ -452,7 +452,7 @@ export default {
     estado_del_envio(envio) {
       const etiquetas = { entregado: 'entregado', leido: 'leído', fallido: 'fallido' }
       if (!etiquetas[envio.estado_entrega] && envio.estado === 'enviado'
-        && envio.plantilla.startsWith('cc_prueba_primer_recorrido_')) {
+        && typeof envio.plantilla === 'string' && envio.plantilla.startsWith('cc_prueba_primer_recorrido_')) {
         return 'pendiente de entrega'
       }
       return etiquetas[envio.estado_entrega] || envio.estado
@@ -462,7 +462,7 @@ export default {
       if (['enviado', 'entregado', 'leido'].includes(estado)) {
         return 'bg-success'
       }
-      if (estado === 'en_cola') {
+      if (['en_cola', 'enviando'].includes(estado)) {
         return 'bg-warning text-dark'
       }
       return 'bg-danger'
