@@ -57,6 +57,25 @@
           </div>
         </div>
       </div>
+      <div v-if="porcentaje_del_recorrido !== null" class="col-12">
+        <div class="card">
+          <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+              <span class="fw-semibold">ComercioCity Primer recorrido</span>
+              <span class="small text-muted">
+                {{ porcentaje_del_recorrido }} % visto
+                <span v-if="datos.primer_recorrido.completo">· Completado</span>
+              </span>
+            </div>
+            <progress
+              class="w-100 d-block"
+              max="100"
+              :value="porcentaje_del_recorrido"
+              aria-label="Porcentaje visto del primer recorrido"
+            ></progress>
+          </div>
+        </div>
+      </div>
       <!-- ============================================================ -->
       <!-- Hitos                                                         -->
       <!-- ============================================================ -->
@@ -228,6 +247,12 @@ export default {
     }
   },
   computed: {
+    /** Devuelve el porcentaje informado por la instancia o null si la prueba aún no lo expone. */
+    porcentaje_del_recorrido() {
+      const progreso = this.datos && this.datos.primer_recorrido
+      const porcentaje = progreso && progreso.porcentaje_visto
+      return Number.isFinite(porcentaje) && porcentaje >= 0 && porcentaje <= 100 ? porcentaje : null
+    },
     /** Base de las rutas según el modelo abierto. */
     base_url() {
       const prefijo = this.model_name === 'lead' ? 'lead' : 'client'
