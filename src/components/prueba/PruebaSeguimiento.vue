@@ -131,7 +131,7 @@
             <div class="fw-semibold mb-2">Mensajes de la prueba</div>
             <p class="small mb-2">
               Bienvenida de Martín:
-              <span v-if="bienvenida_del_recorrido" class="badge" :class="clase_estado(bienvenida_del_recorrido.estado_entrega || bienvenida_del_recorrido.estado)" :title="bienvenida_del_recorrido.detalle">
+              <span v-if="bienvenida_del_recorrido" class="badge" :class="clase_estado(estado_del_envio(bienvenida_del_recorrido))" :title="bienvenida_del_recorrido.detalle">
                 {{ estado_del_envio(bienvenida_del_recorrido) }}
               </span>
               <span v-else-if="datos.bienvenida_enviada" class="text-success">enviada{{ datos.bienvenida_at ? ' el ' + fecha(datos.bienvenida_at) : '' }}</span>
@@ -145,7 +145,7 @@
             </p>
             <ul v-if="datos.envios && datos.envios.length" class="list-unstyled small mb-3 prueba-envios">
               <li v-for="envio in datos.envios" :key="envio.id" class="d-flex flex-wrap gap-2 py-1 border-bottom">
-                <span class="badge" :class="clase_estado(envio.estado_entrega || envio.estado)" :title="envio.detalle">{{ estado_del_envio(envio) }}</span>
+                <span class="badge" :class="clase_estado(estado_del_envio(envio))" :title="envio.detalle">{{ estado_del_envio(envio) }}</span>
                 <span class="flex-grow-1 text-truncate">{{ nombre_del_envio(envio) }}</span>
                 <span class="text-muted text-nowrap">{{ fecha(envio.enviado_at || envio.created_at) }}</span>
               </li>
@@ -425,10 +425,15 @@ export default {
       if (envio.plantilla && envio.plantilla.indexOf('cc_prueba_bienvenida') === 0) {
         return 'Bienvenida de Martín'
       }
+      const saludos = {
+        cc_prueba_primer_recorrido_soporte: 'Bienvenida de Martín',
+        cc_prueba_primer_recorrido_asistente: 'Bienvenida del asistente personal',
+      }
+      if (saludos[envio.plantilla]) {
+        return saludos[envio.plantilla] + (envio.canal === 'sistema' ? ' (sistema)' : ' (WhatsApp)')
+      }
       /* Envíos de la misión prueba-e2e-campana-imperio: encuesta, día 5, correos y lo que queda en el sistema. */
       const fijos = {
-        cc_prueba_primer_recorrido_soporte: 'Bienvenida de Martín (WhatsApp)',
-        cc_prueba_primer_recorrido_asistente: 'Bienvenida del asistente personal (WhatsApp)',
         cc_prueba_fin_encuesta: 'Encuesta de fin de prueba (WhatsApp)',
         cc_prueba_encuesta_contrato: 'Encuesta al que contrató (WhatsApp)',
         cc_prueba_dia_5: 'Aviso de que le quedan pocos días (WhatsApp)',
@@ -451,7 +456,7 @@ export default {
     /** Si el proveedor ya informó la entrega, muestra ese estado antes que el de la cola. */
     estado_del_envio(envio) {
       const etiquetas = { entregado: 'entregado', leido: 'leído', fallido: 'fallido' }
-      if (!etiquetas[envio.estado_entrega] && envio.estado === 'enviado'
+      if (!etiquetas[envio.estado_entrega] && envio.estado === 'enviado' && envio.canal === 'whatsapp'
         && typeof envio.plantilla === 'string' && envio.plantilla.startsWith('cc_prueba_primer_recorrido_')) {
         return 'pendiente de entrega'
       }
@@ -459,10 +464,10 @@ export default {
     },
     /** Color del badge de estado de un envío. */
     clase_estado(estado) {
-      if (['enviado', 'entregado', 'leido'].includes(estado)) {
+      if (['enviado', 'entregado', 'leído'].includes(estado)) {
         return 'bg-success'
       }
-      if (['en_cola', 'enviando'].includes(estado)) {
+      if (['en_cola', 'enviando', 'pendiente de entrega'].includes(estado)) {
         return 'bg-warning text-dark'
       }
       return 'bg-danger'
