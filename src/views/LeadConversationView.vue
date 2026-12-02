@@ -151,6 +151,14 @@
           :refresh_key="effective_record ? String(effective_record.status || '') : ''"
         />
 
+        <!-- Bloquear o desbloquear el WhatsApp del número del lead (misión bloquear-numero-lead).
+             Oculto para «Sólo Leads» (el back le da 403) y cuando la ficha no tiene teléfono. -->
+        <lead-whatsapp-block-button
+          v-if="!solo_lectura"
+          :lead_id="effective_record ? effective_record.id : null"
+          :lead_name="lead_name"
+        />
+
         <!-- Programar envío: deja un mensaje listo para salir a una fecha y hora futuras -->
         <button
           v-if="!solo_lectura"
@@ -643,6 +651,7 @@ import TemplatePickerModal from '@/components/lead/conversation/TemplatePickerMo
 import ScheduleMessageModal from '@/components/lead/conversation/ScheduleMessageModal.vue'
 import RegistrarLlamadaModal from '@/components/lead/RegistrarLlamadaModal.vue'
 import TableroLeadsButton from '@/components/lead/conversation/TableroLeadsButton.vue'
+import LeadWhatsappBlockButton from '@/components/lead/conversation/LeadWhatsappBlockButton.vue'
 import ImageAnnotationEditor from '@/components/common/ImageAnnotationEditor.vue'
 import api from '@/utils/axios'
 import { es_solo_leads } from '@/utils/solo_leads'
@@ -694,6 +703,7 @@ export default {
     ScheduleMessageModal,
     RegistrarLlamadaModal,
     TableroLeadsButton,
+    LeadWhatsappBlockButton,
     ImageAnnotationEditor,
   },
   mixins: [lead_conversation_date_dividers, conversation_scroll_behavior, audio_recorder_button],
@@ -3481,8 +3491,10 @@ export default {
   .conversation-header-actions {
     gap: 0.1rem !important;
   }
+  /* Con «Bloquear número» (bloquear-numero-lead) son 10 botones: los iconos siguen en 1.6rem y el
+     nombre cede ~26px (el ancho de un botón) para no desbordar en 360px. */
   .conversation-header-left {
-    max-width: 90px;
+    max-width: 64px;
   }
   /* El badge de fecha/hora de demo (centro) ya no tiene dónde comprimirse con los 8 botones más
      el nombre en ~375px -- quedaba superpuesto al nombre truncado, ilegible. La fecha de la demo
