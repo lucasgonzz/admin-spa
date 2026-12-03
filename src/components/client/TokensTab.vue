@@ -418,6 +418,7 @@
                     <tr>
                       <td>
                         {{ fila.nombre }}
+                        <span v-if="etiqueta_de_rol(fila)" class="badge bg-light text-dark border ms-1">{{ etiqueta_de_rol(fila) }}</span>
                         <span v-if="fila.es_automatico" class="tokens-tabla__nota d-block">
                           embeddings del catálogo, informes por comando y demás tareas sin nadie atrás
                         </span>
@@ -537,6 +538,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor, nombre_pensamiento } from '@/utils/ia'
 import ImagePlanCard from './ImagePlanCard.vue'
+import { etiqueta_de_rol } from './tokens/rol_de_persona'
 
 /**
  * Pestaña "Tokens" del detalle del cliente (admin-spa).
@@ -914,6 +916,14 @@ export default {
     this.inicializar_plan()
   },
   methods: {
+    /**
+     * Etiqueta «Dueño» / «Empleado» de una fila de "Por persona" ('' si no hay rol).
+     * @param {Object} fila
+     * @returns {string}
+     */
+    etiqueta_de_rol(fila) {
+      return etiqueta_de_rol(fila)
+    },
     /**
      * Fija el rango a los últimos N días y recarga.
      * @param {number} dias
