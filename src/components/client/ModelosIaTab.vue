@@ -420,8 +420,29 @@ export default {
       if (!guardada) {
         return null
       }
-      return 'Se usaba ' + this.nombre_de_id(guardada) + '; desde esta versión corre ' +
-        this.nombre_de_id(this.opcion_corriente(datos) || EQUIVALENTE_DE_CLAUDE[guardada])
+      const equivalente = this.nombre_de_id(this.opcion_corriente(datos) || EQUIVALENTE_DE_CLAUDE[guardada])
+      // Empresa vieja: todavía corre Claude de verdad, así que no se afirma que ya corre DeepSeek.
+      if (this.sistema_corre_claude(datos)) {
+        return 'Este sistema todavía corre ' + this.nombre_de_id(guardada) + '; elegí ' + equivalente +
+          ' y guardá para pasarlo a DeepSeek'
+      }
+      return 'Se usaba ' + this.nombre_de_id(guardada) + '; desde esta versión corre ' + equivalente
+    },
+    /**
+     * true si la empresa todavía ejecuta Claude (versión vieja): lo dice su modelo efectivo, o, sin
+     * efectiva, que informe una opción de Claude como `opcion` sin el campo `opcion_guardada`
+     * (que sólo existe en las empresas nuevas).
+     * @param {Object} datos - `tareas.<tarea>` del payload.
+     * @returns {boolean}
+     */
+    sistema_corre_claude(datos) {
+      if (!datos) {
+        return false
+      }
+      if (datos.efectiva) {
+        return PROVEEDORES_RETIRADOS.indexOf(datos.efectiva.proveedor) !== -1
+      }
+      return !datos.opcion_guardada && !!datos.opcion && this.es_opcion_de_claude(datos.opcion)
     },
     /**
      * Busca una opción del catálogo del cliente por id.
@@ -510,7 +531,12 @@ export default {
         return false
       }
       const elegida = this.seleccion[clave]
-      return elegida !== null && elegida !== undefined && elegida !== this.opcion_corriente(datos)
+      // Empresa vieja con Claude guardado: lo guardado (claude_*) es distinto de cualquier opción
+      // de DeepSeek, así que elegir el equivalente ya es un cambio y se puede guardar.
+      const guardado = this.sistema_corre_claude(datos) && this.es_opcion_de_claude(datos.opcion)
+        ? datos.opcion
+        : this.opcion_corriente(datos)
+      return elegida !== null && elegida !== undefined && elegida !== guardado
     },
     /**
      * Errores del 422 del cliente para una tarea.
