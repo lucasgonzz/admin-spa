@@ -118,8 +118,9 @@ test('CA3f: con payload VIEJO el selector no ofrece ninguna opción de Claude', 
   })
 })
 
-test('CA3f: con payload VIEJO y Claude elegido no se re-ofrece y se explica el cambio, sin cambio pendiente', () => {
-  const instancia = pestana_con({
+/** Payload de una empresa VIEJA con Claude guardado en la tarea de WhatsApp. */
+function payload_empresa_vieja() {
+  return {
     opciones: CATALOGO_VIEJO,
     tareas: {
       whatsapp: {
@@ -128,14 +129,49 @@ test('CA3f: con payload VIEJO y Claude elegido no se re-ofrece y se explica el c
         efectiva: { opcion: 'claude_sonnet', proveedor: 'anthropic', modelo: 'claude-sonnet-4-5' },
       },
     },
-  })
+  }
+}
+
+test('CA3f: con payload VIEJO y Claude elegido no se re-ofrece, el selector queda en el equivalente DeepSeek', () => {
+  const instancia = pestana_con(payload_empresa_vieja())
   const ids = etiquetas_de(instancia, 'whatsapp').map((e) => e.split('|')[0])
   assert.equal(ids.indexOf('claude_sonnet'), -1)
-  // El selector queda parado en una opción que sí existe, no en blanco ni en Claude.
-  assert.equal(ids.indexOf(instancia.seleccion.whatsapp) !== -1, true)
-  assert.equal(instancia.cambios_pendientes.length, 0)
+  assert.equal(instancia.seleccion.whatsapp, 'deepseek_flash')
+})
+
+test('CA3f: empresa VIEJA (corre Claude de verdad): aviso verdadero, sin «desde esta versión corre»', () => {
+  const instancia = pestana_con(payload_empresa_vieja())
+  const nota = instancia.nota_de_modelo_anterior(instancia.tareas_ordenadas[1])
+  assert.match(nota, /todavía corre Claude/)
+  assert.match(nota, /DeepSeek/)
+  assert.doesNotMatch(nota, /desde esta versión/)
+})
+
+test('CA3f: empresa VIEJA: elegir el equivalente DeepSeek cuenta como cambio y se guarda (el PUT manda deepseek_*)', () => {
+  const instancia = pestana_con(payload_empresa_vieja())
+  assert.deepEqual(instancia.cambios_pendientes, ['whatsapp'])
+  assert.equal(instancia.cambio_pendiente('whatsapp'), true)
+  // Elegir otro DeepSeek también es un cambio.
+  instancia.seleccion.whatsapp = 'deepseek_pro'
+  assert.equal(instancia.cambio_pendiente('whatsapp'), true)
+  assert.equal(instancia.seleccion.whatsapp.indexOf('claude'), -1)
+})
+
+test('CA3f: empresa NUEVA (opcion_guardada claude_*, efectiva DeepSeek): nota «Se usaba… ahora corre…» y sin cambio pendiente', () => {
+  const instancia = pestana_con({
+    opciones: CATALOGO_NUEVO,
+    tareas: {
+      whatsapp: {
+        opcion: 'deepseek_flash',
+        opcion_guardada: 'claude_sonnet',
+        opciones_validas: ['deepseek_flash', 'deepseek_pro'],
+        efectiva: { opcion: 'deepseek_flash', proveedor: 'deepseek', modelo: 'deepseek-flash' },
+      },
+    },
+  })
   const nota = instancia.nota_de_modelo_anterior(instancia.tareas_ordenadas[1])
   assert.equal(nota, 'Se usaba Claude Sonnet; desde esta versión corre DeepSeek Flash')
+  assert.equal(instancia.cambios_pendientes.length, 0)
 })
 
 test('CA3f: con payload NUEVO y opcion_guardada legada muestra «Se usaba Claude X; desde esta versión corre DeepSeek Y»', () => {
