@@ -55,7 +55,8 @@
 </template>
 
 <script>
-import { ruta_imagen_curso, tono_de_respaldo } from '../../recorrido'
+import { tono_de_respaldo } from '../../recorrido'
+import { imagen_del_curso } from '../../imagenes_cursos'
 import { minutos_texto } from '../../utiles'
 
 /**
@@ -98,11 +99,11 @@ export default {
   },
   computed: {
     /**
-     * Ruta pública de la ilustración (`<base>recursos/cursos/<nro>.webp`), o null si el número no la admite.
+     * URL de la ilustración empaquetada en `assets/` (ver `imagenes_cursos.js`), o null si no hay para ese curso.
      * @returns {string|null}
      */
     ruta() {
-      return ruta_imagen_curso(import.meta.env.BASE_URL || '/', this.curso.nro)
+      return imagen_del_curso(this.curso.nro)
     },
     /**
      * true si hay que dibujar la imagen (hay ruta y no falló).
