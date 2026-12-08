@@ -295,9 +295,9 @@ details p { color: var(--suave); margin-top: 10px; white-space: pre-line; }
 .conector-derecha::after { left: calc(100% + 4px); transform-origin: left center; }
 .conector-izquierda::after { right: calc(100% + 4px); transform-origin: right center; }
 .conector-abajo::after { transform-origin: center top; }
-.conector-derecha::before { top: calc(50% - 9px); left: calc(100% + var(--calle) - 14px); border-width: 9px 0 9px 10px; border-left-color: var(--c); }
-.conector-izquierda::before { top: calc(50% - 9px); right: calc(100% + var(--calle) - 14px); border-width: 9px 10px 9px 0; border-right-color: var(--c); }
-.conector-abajo::before { left: calc(50% - 9px); top: calc(100% + var(--calle) - 14px); border-width: 10px 9px 0 9px; border-top-color: var(--c); }
+.recorrido-item.conector-derecha::before { top: calc(50% - 9px); left: calc(100% + var(--calle) - 14px); border-width: 9px 0 9px 10px; border-left-color: var(--c); }
+.recorrido-item.conector-izquierda::before { top: calc(50% - 9px); right: calc(100% + var(--calle) - 14px); border-width: 9px 10px 9px 0; border-right-color: var(--c); }
+.recorrido-item.conector-abajo::before { left: calc(50% - 9px); top: calc(100% + var(--calle) - 14px); border-width: 10px 9px 0 9px; border-top-color: var(--c); }
 /* Pintada (curso de origen completo y con sesión): verde, continua y un punto más gruesa */
 .conector-ok.conector-derecha::after, .conector-ok.conector-izquierda::after, .conector-ok.conector-abajo::after { background: var(--c); }
 
