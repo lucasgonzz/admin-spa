@@ -287,17 +287,17 @@ details p { color: var(--suave); margin-top: 10px; white-space: pre-line; }
 .recorrido-item.conector-ok { --c: var(--verde); --grosor: 4px; }
 /* Flechas: la línea (::after) y la punta (::before, un triángulo de 10 x 18 px) ocupan toda la calle, al lado o debajo de la
    tarjeta de origen, apuntando en el sentido del recorrido (→ filas impares, ← filas pares, ↓ bajadas y teléfono) */
-.recorrido-item[class*="conector-"]::before { content: ""; position: absolute; width: 0; height: 0; border: 9px solid transparent; pointer-events: none; }
+.recorrido-item[class*="conector-"]::before { content: ""; position: absolute; width: 0; height: 0; border: 0 solid transparent; pointer-events: none; }
 .recorrido-item[class*="conector-"]::after { content: ""; position: absolute; border-radius: 2px; pointer-events: none; }
 /* Pendiente: punteada y gris; la línea llega hasta la base de la punta (calle - 4 de margen - 14 de punta + 2 de solape) */
-.conector-derecha::after, .conector-izquierda::after { top: calc(50% - var(--grosor) / 2); height: var(--grosor); width: calc(var(--calle) - 16px); background: repeating-linear-gradient(90deg, var(--c) 0 8px, transparent 8px 13px); }
-.conector-abajo::after { left: calc(50% - var(--grosor) / 2); width: var(--grosor); top: calc(100% + 4px); height: calc(var(--calle) - 16px); background: repeating-linear-gradient(180deg, var(--c) 0 8px, transparent 8px 13px); }
+.conector-derecha::after, .conector-izquierda::after { top: calc(50% - var(--grosor) / 2); height: var(--grosor); width: calc(var(--calle) - 16px); background: repeating-linear-gradient(90deg, var(--c) 0 10px, transparent 10px 16px); }
+.conector-abajo::after { left: calc(50% - var(--grosor) / 2); width: var(--grosor); top: calc(100% + 4px); height: calc(var(--calle) - 16px); background: repeating-linear-gradient(180deg, var(--c) 0 10px, transparent 10px 16px); }
 .conector-derecha::after { left: calc(100% + 4px); transform-origin: left center; }
 .conector-izquierda::after { right: calc(100% + 4px); transform-origin: right center; }
 .conector-abajo::after { transform-origin: center top; }
-.conector-derecha::before { top: calc(50% - 9px); left: calc(100% + var(--calle) - 14px); border-left: 10px solid var(--c); border-right-width: 0; }
-.conector-izquierda::before { top: calc(50% - 9px); right: calc(100% + var(--calle) - 14px); border-right: 10px solid var(--c); border-left-width: 0; }
-.conector-abajo::before { left: calc(50% - 9px); top: calc(100% + var(--calle) - 14px); border-top: 10px solid var(--c); border-bottom-width: 0; }
+.conector-derecha::before { top: calc(50% - 9px); left: calc(100% + var(--calle) - 14px); border-width: 9px 0 9px 10px; border-left-color: var(--c); }
+.conector-izquierda::before { top: calc(50% - 9px); right: calc(100% + var(--calle) - 14px); border-width: 9px 10px 9px 0; border-right-color: var(--c); }
+.conector-abajo::before { left: calc(50% - 9px); top: calc(100% + var(--calle) - 14px); border-width: 10px 9px 0 9px; border-top-color: var(--c); }
 /* Pintada (curso de origen completo y con sesión): verde, continua y un punto más gruesa */
 .conector-ok.conector-derecha::after, .conector-ok.conector-izquierda::after, .conector-ok.conector-abajo::after { background: var(--c); }
 
