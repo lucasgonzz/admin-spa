@@ -20,6 +20,10 @@
 	/* Texto sobre un fondo verde / azul lleno (botón "Publicar", check, insignia "Equipo"): blanco en el
 	   claro; en el oscuro esos fondos se aclaran y el blanco no se lee, así que pasa a casi negro. */
 	--sobre-verde: #fff; --sobre-azul: #fff; --velo: rgba(0,0,0,.4);
+	/* Pertenencia en la lista de carpetas: riel de la carpeta abierta, riel y fondo de su subsección abierta (un
+	   escalón más hondo que --lista), y el camino del recorrido (flechas grises que se pintan de verde) */
+	--riel: #2979ff; --riel-2: #8db3ff; --lista-2: #e0e4ec; --conector: #8b93a3;
+	--sombra-tarjeta: 0 1px 2px rgba(15,23,42,.05), 0 8px 22px rgba(15,23,42,.08);
 	color-scheme: light;
 }
 :root[data-tema="dark"] {
@@ -27,6 +31,8 @@
 	--verde: #34c46a; --verde-osc: #4cc584; --verde-fondo: #173525; --sel: #1f2c44; --pista: #2c3038; --lista: #14171c;
 	--naranja: #f0a64a; --naranja-fondo: #3a2a13; --sombra: 0 10px 30px rgba(0,0,0,.5);
 	--sobre-verde: #06210f; --sobre-azul: #06101f; --velo: rgba(0,0,0,.62);
+	--riel: #5b9bff; --riel-2: #7db0ff; --lista-2: #27324a; --conector: #6d7588;
+	--sombra-tarjeta: 0 1px 2px rgba(0,0,0,.45), 0 8px 22px rgba(0,0,0,.4);
 	color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -84,6 +90,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .tema .perilla svg { width: 12px; height: 12px; display: block; }
 @media (prefers-reduced-motion: reduce) {
 	.tema .pista, .tema .perilla { transition: none; }
+	.carpeta .flecha, .barra i { transition: none; }
 }
 .desplegable { position: absolute; top: calc(100% + 6px); right: 12px; width: min(340px, calc(100vw - 24px)); background: var(--panel); color: var(--texto); border: 1px solid var(--borde); border-radius: 12px; box-shadow: var(--sombra); padding: 14px 16px; white-space: normal; z-index: 15; }
 .desplegable h2 { font-size: 15px; margin: 0 0 6px; }
@@ -119,14 +126,33 @@ main.principal { flex: 1; display: flex; min-height: 0; position: relative; }
 .carpeta .mini .barra { flex: 1; height: 6px; }
 .carpeta .mini .pct { font-size: 11px; color: var(--suave); min-width: 32px; text-align: right; }
 .carpeta .flecha { display: inline-block; transition: transform .2s; color: var(--suave); font-size: 11px; margin-left: 6px; }
-.carpeta.abierta .flecha { transform: rotate(90deg); }
-/* La lista de videos de una carpeta abierta va sobre un fondo propio, un poco más oscuro que el de la cabecera:
-   así se lee como contenido de esa carpeta y no como más carpetas (pedido de Lucas, 16/10/2026) */
-.carpeta .videos { padding: 2px 0 10px; background: var(--lista); border-top: 1px solid var(--borde); }
+.carpeta.abierta > .cab .flecha, .subseccion.abierta > .cab-seccion .flecha { transform: rotate(90deg); }
+/* Una carpeta abierta es UN bloque: la cabecera y su contenido comparten el fondo (--lista) y un riel azul a la
+   izquierda, así se lee que lo desplegado pertenece a esa carpeta y no que son más carpetas (pedido de Lucas,
+   16/10/2026, y otra vuelta el 08/12/2026: ahora también la cabecera) */
+.carpeta.abierta { background: var(--lista); box-shadow: inset 4px 0 0 var(--riel); }
+.carpeta .videos { padding: 2px 0 10px; border-top: 1px solid var(--borde); }
 /* Sobre ese fondo el celeste del hover (--sel) casi no se distingue en el tema claro: dentro de la lista el
    hover aclara hacia el panel; el video seleccionado conserva su --sel y su barra azul */
 .carpeta .videos .vid:not(.sel):hover { background: var(--panel); }
-.seccion { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); padding: 18px 14px 6px 48px; }
+/* Subsecciones (A, B, C…): plegadas son una fila con su letra, el nombre y vistos/total; abierta es un segundo bloque,
+   más hondo (--lista-2), con sangría y su propio riel, y sus videos adentro (tercer nivel). Las clases no son `cab` ni `vid`:
+   son las de la carpeta y del video. */
+.subseccion { margin: 0; }
+.cab-seccion { width: 100%; border: 0; border-radius: 0; background: transparent; color: inherit; text-align: left; display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 9px 12px 9px 22px; font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; }
+.cab-seccion:hover { background: var(--sel); }
+.cab-seccion:focus-visible { outline-offset: -2px; }
+.cab-seccion .letra { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--borde); background: var(--panel); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--suave); }
+.cab-seccion .sec-nombre { min-width: 0; line-height: 1.3; }
+.cab-seccion .sec-cuenta { font-size: 11.5px; font-weight: 400; color: var(--suave); white-space: nowrap; }
+.subseccion.abierta { margin: 4px 10px 8px 18px; background: var(--lista-2); border-left: 3px solid var(--riel-2); border-radius: 0 10px 10px 0; padding-bottom: 4px; }
+.subseccion.abierta > .cab-seccion { padding-left: 10px; border-radius: 0 10px 0 0; }
+.subseccion.abierta .letra { background: var(--azul); border-color: var(--azul); color: var(--sobre-azul); }
+.subseccion.completa .letra { background: var(--verde-osc); border-color: var(--verde-osc); color: var(--sobre-verde); }
+/* Dentro de una subsección abierta los videos ya vienen sangrados por el bloque */
+.subseccion:not(.sin-titulo) .videos-seccion .vid { padding-left: 10px; padding-right: 10px; }
+.subseccion:not(.sin-titulo) .videos-seccion .vid + .vid::before { left: 10px; right: 10px; }
+.subseccion.abierta .vid:not(.sel):hover { background: var(--panel); }
 .vid { width: 100%; border: 0; border-radius: 0; background: transparent; color: inherit; text-align: left; display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; padding: 9px 12px 9px 22px; cursor: pointer; font-size: 13px; position: relative; }
 .vid:hover { background: var(--sel); }
 .vid:focus-visible { outline-offset: -2px; }
@@ -226,11 +252,117 @@ details p { color: var(--suave); margin-top: 10px; white-space: pre-line; }
 .toast.on { opacity: 1; }
 .velo { display: none; }
 
+/* Botón "← Recorrido" del detalle del video (la salida para el teléfono, donde no hay Escape) */
+.volver-recorrido { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 5px 12px 5px 10px; border-radius: 99px; background: transparent; color: var(--suave); font-size: 12.5px; }
+.volver-recorrido:hover { color: var(--texto); }
+
+/* Recorrido de cursos (misión recursos-roadmap-cursos): pantalla del panel derecho sin video abierto. Cada carpeta es
+   una tarjeta; van en serpentina (el orden y la posición los pone `recorrido.js`) unidas por flechas que se pintan
+   de verde cuando el curso de origen está completo. Las flechas son un adorno de cada ítem: como la bajada cae
+   siempre en la misma columna, alcanza con la calle entre tarjetas (`--calle`). Sólo se anima transform y opacity. */
+.recorrido { max-width: 1060px; margin: 0 auto; padding: 30px 24px 72px; }
+.recorrido-cabecera { margin-bottom: 34px; }
+.recorrido h2 { margin: 0 0 6px; font-size: 30px; line-height: 1.12; letter-spacing: -.022em; }
+.recorrido h2:focus { outline: none; }
+.recorrido h2:focus-visible { outline: 2px solid var(--azul); outline-offset: 5px; border-radius: 6px; }
+.recorrido-bajada { margin: 0 0 20px; max-width: 58ch; color: var(--suave); font-size: 15px; line-height: 1.5; }
+
+/* Resumen de arriba: lo visto y el botón grande para seguir */
+.resumen-recorrido { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.rr-avance { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 13.5px; color: var(--suave); }
+.rr-avance b { color: var(--texto); }
+.rr-barra { width: 190px; height: 6px; }
+.rr-boton { display: flex; align-items: center; gap: 10px 14px; max-width: 100%; padding: 13px 20px; border: 0; border-radius: 16px; background: var(--azul); color: var(--sobre-azul); text-align: left; box-shadow: var(--sombra-tarjeta); }
+.rr-boton:hover { border: 0; filter: brightness(1.06); }
+.rr-accion { flex: none; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.rr-destino { min-width: 0; font-size: 13.5px; opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-flecha { flex: none; font-style: normal; font-size: 18px; transition: transform .25s; }
+.rr-boton:hover .rr-flecha { transform: translateX(3px); }
+.rr-listo { margin: 0; padding: 10px 16px; border-radius: 14px; background: var(--verde-fondo); color: var(--verde-osc); font-weight: 600; }
+.resumen-recorrido .linea-invitado { max-width: 58ch; }
+
+/* Grilla en serpentina */
+.recorrido-grilla { --calle: 52px; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--columnas, 1), minmax(0, 1fr)); gap: var(--calle); }
+.recorrido-item { position: relative; display: flex; --c: var(--conector); --grosor: 3px; }
+.recorrido-item.conector-ok { --c: var(--verde); --grosor: 4px; }
+/* Flechas: la línea (::after) y la punta (::before, un triángulo de 10 x 18 px) ocupan toda la calle, al lado o debajo de la
+   tarjeta de origen, apuntando en el sentido del recorrido (→ filas impares, ← filas pares, ↓ bajadas y teléfono) */
+.recorrido-item[class*="conector-"]::before { content: ""; position: absolute; width: 0; height: 0; border: 0 solid transparent; pointer-events: none; }
+.recorrido-item[class*="conector-"]::after { content: ""; position: absolute; border-radius: 2px; pointer-events: none; }
+/* Pendiente: punteada y gris; la línea llega hasta la base de la punta (calle - 4 de margen - 14 de punta + 2 de solape) */
+.conector-derecha::after, .conector-izquierda::after { top: calc(50% - var(--grosor) / 2); height: var(--grosor); width: calc(var(--calle) - 16px); background: repeating-linear-gradient(90deg, var(--c) 0 10px, transparent 10px 16px); }
+.conector-abajo::after { left: calc(50% - var(--grosor) / 2); width: var(--grosor); top: calc(100% + 4px); height: calc(var(--calle) - 16px); background: repeating-linear-gradient(180deg, var(--c) 0 10px, transparent 10px 16px); }
+.conector-derecha::after { left: calc(100% + 4px); transform-origin: left center; }
+.conector-izquierda::after { right: calc(100% + 4px); transform-origin: right center; }
+.conector-abajo::after { transform-origin: center top; }
+.recorrido-item.conector-derecha::before { top: calc(50% - 9px); left: calc(100% + var(--calle) - 14px); border-width: 9px 0 9px 10px; border-left-color: var(--c); }
+.recorrido-item.conector-izquierda::before { top: calc(50% - 9px); right: calc(100% + var(--calle) - 14px); border-width: 9px 10px 9px 0; border-right-color: var(--c); }
+.recorrido-item.conector-abajo::before { left: calc(50% - 9px); top: calc(100% + var(--calle) - 14px); border-width: 10px 9px 0 9px; border-top-color: var(--c); }
+/* Pintada (curso de origen completo y con sesión): verde, continua y un punto más gruesa */
+.conector-ok.conector-derecha::after, .conector-ok.conector-izquierda::after, .conector-ok.conector-abajo::after { background: var(--c); }
+
+/* Tarjeta de curso: un botón entero, ilustración arriba */
+.tarjeta-curso { display: flex; flex-direction: column; width: 100%; padding: 0; text-align: left; border-radius: 18px; overflow: hidden; background: var(--panel); border: 1px solid var(--borde); box-shadow: var(--sombra-tarjeta); }
+.tarjeta-curso:hover { border-color: var(--azul); }
+.tc-imagen { position: relative; display: block; aspect-ratio: 3 / 2; overflow: hidden; background: var(--lista); }
+.tc-imagen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Respaldo sin ilustración: degradé del tono del curso con su número */
+.tc-respaldo { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(140deg, hsl(var(--tono) 72% 54%), hsl(calc(var(--tono) + 40) 68% 40%)); color: rgba(255,255,255,.94); }
+.tc-respaldo b { font-size: 68px; line-height: 1; letter-spacing: -.035em; }
+:root[data-tema="dark"] .tc-respaldo { filter: saturate(.85) brightness(.82); }
+/* Las ilustraciones son planas y de colores vivos: en el tema oscuro se bajan un poco para que no brillen contra el panel */
+:root[data-tema="dark"] .tc-imagen img { filter: brightness(.9) saturate(.95); }
+.tc-sello { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--verde-osc); color: var(--sobre-verde); border: 3px solid var(--panel); font-size: 16px; font-weight: 800; line-height: 1; }
+.tc-insignia { position: absolute; top: 10px; left: 10px; padding: 4px 11px; border-radius: 99px; background: var(--azul); color: var(--sobre-azul); font-size: 11.5px; font-weight: 700; letter-spacing: .01em; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.tc-cuerpo { display: flex; flex: 1; flex-direction: column; gap: 4px; padding: 14px 16px 16px; }
+.tc-numero { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+.tc-nombre { font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tc-avance { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.tc-texto { font-size: 12.5px; color: var(--suave); }
+.tc-barra { height: 6px; }
+.tc-pie { margin-top: auto; padding-top: 12px; }
+.tc-accion { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 99px; background: var(--azul); color: var(--sobre-azul); font-size: 13.5px; font-weight: 700; }
+.tc-accion i { font-style: normal; transition: transform .25s; }
+.tarjeta-curso:hover .tc-accion i { transform: translateX(3px); }
+.tc-estado { font-size: 12.5px; font-weight: 600; color: var(--suave); }
+.tc-estado.ok { color: var(--verde-osc); }
+/* Estados: el curso en curso se destaca; completo lleva su sello y borde verde; los que vienen después, suaves (pero se pueden abrir) */
+.situacion-en_curso { border-color: var(--azul); box-shadow: 0 0 0 2px var(--azul), var(--sombra-tarjeta); }
+.situacion-completo { border-color: var(--verde); }
+.situacion-pendiente { border-style: dashed; background: transparent; box-shadow: none; }
+.situacion-pendiente .tc-nombre { color: var(--suave); }
+.situacion-pendiente:hover .tc-nombre { color: var(--texto); }
+
+/* Movimiento (sólo transform y opacity) y sólo si la persona no pidió menos */
+@media (prefers-reduced-motion: no-preference) {
+	.tarjeta-curso { transition: transform .25s cubic-bezier(.2,.7,.2,1); }
+	.tarjeta-curso:hover { transform: translateY(-3px); }
+	/* El pintado de la flecha: la línea crece desde su origen (scale) y la punta aparece (opacity), después de la tarjeta */
+	.conector-ok::after { animation: flecha-trazo-x .45s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 45ms + 350ms); }
+	.conector-ok.conector-abajo::after { animation-name: flecha-trazo-y; }
+	.conector-ok::before { animation: flecha-punta .25s ease-out backwards; animation-delay: calc(var(--i, 0) * 45ms + 700ms); }
+	.recorrido-item { animation: recorrido-aparece .5s cubic-bezier(.2,.7,.2,1) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+}
+@keyframes flecha-trazo-x { from { transform: scaleX(0); } }
+@keyframes flecha-trazo-y { from { transform: scaleY(0); } }
+@keyframes flecha-punta { from { opacity: 0; } }
+@keyframes recorrido-aparece { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) {
+	.rr-flecha, .tc-accion i { transition: none; }
+	.rr-boton:hover .rr-flecha, .tarjeta-curso:hover .tc-accion i { transform: none; }
+}
+
 /* Teléfono: en el renglón de arriba, con el logotipo y "Carpetas", ya no entra el nombre de la página */
 @media (max-width: 600px) {
 	.marca b { display: none; }
 }
 /* Teléfonos chicos (360 px): logo, "Carpetas", interruptor y "Entrar" tienen que entrar en un solo renglón */
+@media (max-width: 480px) {
+	.recorrido-grilla { --calle: 44px; }
+	.rr-boton { width: 100%; flex-wrap: wrap; }
+	.rr-destino { flex: 1 1 100%; order: 3; white-space: normal; }
+	.rr-flecha { margin-left: auto; }
+}
 @media (max-width: 420px) {
 	.cabecera { gap: 8px; padding: 8px 10px; }
 	.marca .logo { height: 24px; }
@@ -262,6 +394,7 @@ details p { color: var(--suave); margin-top: 10px; white-space: pre-line; }
 	.tema .tema-texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 	.barra-lateral { width: 310px; }
 	.ancho { padding: 16px 18px 50px; }
+	.recorrido { padding: 26px 20px 60px; }
 }
 /* Teléfono y tablet vertical: la barra de carpetas pasa a cajón */
 @media (max-width: 860px) {
@@ -276,6 +409,10 @@ details p { color: var(--suave); margin-top: 10px; white-space: pre-line; }
 	.centro.cajon .barra-lateral { transform: none; }
 	.centro.cajon .velo { display: block; position: absolute; inset: 0; background: var(--velo); z-index: 9; }
 	.ancho { padding: 12px 12px 40px; }
+	.recorrido { padding: 20px 14px 48px; }
+	.recorrido h2 { font-size: 26px; }
+	.tc-cuerpo { padding: 12px 13px 14px; }
+	.tc-nombre { font-size: 16px; }
 	.detalle h1 { font-size: 19px; }
 	.fila-acciones .siguiente { margin-left: 0; }
 	.comentar { flex-direction: column; }

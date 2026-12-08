@@ -17,6 +17,12 @@
  *   (`buscador.js`) que se arma con ellas. Se arma ya con el catálogo, buscando por título y "para
  *   qué", y se vuelve a armar cuando llega el índice.
  *
+ * Recorrido de cursos (misión recursos-roadmap-cursos, 08/12/2026): al entrar sin `?v=` no hay video
+ * abierto (`actual` en null) y el panel derecho muestra el recorrido, una tarjeta por carpeta. Las carpetas y
+ * las subsecciones arrancan SIEMPRE plegadas (ya no se recuerdan las abiertas): `abiertas` y
+ * `secciones_abiertas` sólo cambian por lo que hace la persona en esta visita. La lógica de agrupado, orden y
+ * "continuar" vive en `recorrido.js` (pura, con sus pruebas).
+ *
  * El progreso sigue la regla del prototipo (`registrar()`): solo cuentan los segundos
  * reproducidos de verdad; saltar con la barra no suma. Acá se juntan los TRAMOS reproducidos
  * y se mandan al servidor cada ~10 s, al pausar, al cambiar de video y al cerrar (§5.1).
@@ -30,6 +36,7 @@
 import { reactive, markRaw } from 'vue'
 import { pedir, hay_sesion, guardar_token, borrar_token, sesion_guardada_es_soporte, cuando_se_pierda_la_sesion } from './api'
 import { crear_buscador } from './buscador'
+import { armar_cursos, clave_de_seccion, orden_del_recorrido, video_al_abrir_curso } from './recorrido'
 
 /** Fracción vista a partir de la cual un video cuenta como terminado (la misma regla del servidor). */
 export const HECHO = 0.9
@@ -47,7 +54,7 @@ const MAX_TRAMOS_POR_PEDIDO = 50
 /** Cada cuánto se manda el progreso pendiente mientras se mira un video. */
 const MS_ENTRE_ENVIOS = 10000
 
-/** Clave de `localStorage` de las preferencias del visitante (velocidad y carpetas abiertas). */
+/** Clave de `localStorage` de las preferencias del visitante (la velocidad; las carpetas abiertas ya no se recuerdan). */
 const CLAVE_PREFERENCIAS = 'cc-recursos-preferencias'
 
 /** Cuánto se espera para volver a pedir el índice de búsqueda después de que falló (milisegundos). */
@@ -95,8 +102,10 @@ export const estado = reactive({
   detalles: {},
   /** Código del video abierto. */
   actual: null,
-  /** Carpetas desplegadas: { nro: true }. */
+  /** Carpetas desplegadas: { nro: true }. Arranca vacío en cada visita: no se recuerda. */
   abiertas: {},
+  /** Subsecciones desplegadas: { 'nro|clave de la sección': true } (ver `clave_de_subseccion`). Arranca vacío. */
+  secciones_abiertas: {},
   /** Velocidad de reproducción elegida. */
   vel: 1,
   /** true con el cajón de carpetas abierto (≤ 860 px). */
@@ -150,13 +159,17 @@ const ya_terminados = {}
 /** Timer del toast. */
 let timer_toast = null
 
+/** Códigos de todos los videos en el orden del recorrido, o null si hay que recalcularlo (llegó otro catálogo). */
+let orden_cacheado = null
+
 /* ------------------------------------------------------------------ */
 /* Preferencias del visitante                                          */
 /* ------------------------------------------------------------------ */
 
 /**
- * Lee velocidad y carpetas abiertas de `localStorage`. Si no hay o falla, quedan los valores
- * por defecto: es una comodidad, no un dato que se pueda perder.
+ * Lee la velocidad de `localStorage`. Si no hay o falla, queda el valor por defecto: es una
+ * comodidad, no un dato que se pueda perder. Las carpetas abiertas que guardaba la versión anterior
+ * se IGNORAN a propósito (la clave vieja puede seguir ahí): al entrar todo tiene que estar plegado.
  *
  * @returns {void}
  */
@@ -167,22 +180,19 @@ function leer_preferencias() {
     if (p && VELOCIDADES.indexOf(Number(p.vel)) !== -1) {
       estado.vel = Number(p.vel)
     }
-    if (p && p.abiertas && typeof p.abiertas === 'object') {
-      estado.abiertas = Object.assign({}, p.abiertas)
-    }
   } catch (e) {
     /* Sin preferencias: valores por defecto. */
   }
 }
 
 /**
- * Guarda velocidad y carpetas abiertas.
+ * Guarda la velocidad elegida (lo único que se recuerda entre visitas).
  *
  * @returns {void}
  */
 export function guardar_preferencias() {
   try {
-    window.localStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vel: estado.vel, abiertas: estado.abiertas }))
+    window.localStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vel: estado.vel }))
   } catch (e) {
     /* Sin localStorage no se recuerdan: no es un error para el usuario. */
   }
@@ -549,6 +559,7 @@ export function cargar_catalogo() {
         indice[v.codigo] = v
       })
       por_codigo = indice
+      orden_cacheado = null
       estado.carpetas = markRaw(carpetas)
       estado.videos = markRaw(videos)
       armar_buscador()
@@ -576,13 +587,15 @@ function armar_buscador() {
 }
 
 /**
- * Elige qué video abrir al entrar: el de `?v=`, o el primero empezado y sin terminar, o el
- * primero sin terminar, o el primero (la misma regla del prototipo).
+ * Decide cómo queda la página al entrar: con un `?v=` válido abre ese video; sin `?v=` queda en el
+ * recorrido (`actual` en null, que es lo que muestra la pantalla de tarjetas); con un `?v=` que ya no
+ * existe también queda en el recorrido, con un aviso. Ya no abre solo "el primero sin terminar": de eso
+ * se ocupa el botón "Continuar" del recorrido.
  *
  * @param {string|null} pedido Código que vino en `?v=`.
  * @returns {void}
  */
-function abrir_video_inicial(pedido) {
+function entrada_inicial(pedido) {
   if (!estado.videos.length) {
     return
   }
@@ -591,18 +604,10 @@ function abrir_video_inicial(pedido) {
     return
   }
   if (pedido) {
-    mostrar_toast('Ese video ya no está en el centro. Te dejamos en el siguiente para ver.')
+    mostrar_toast('Ese video ya no está en el centro. Elegí por dónde seguir.')
   }
-  /** Video elegido. */
-  const v =
-    estado.videos.find(function (x) {
-      return estado.progreso[x.codigo] && !terminado(x)
-    }) ||
-    estado.videos.find(function (x) {
-      return !terminado(x)
-    }) ||
-    estado.videos[0]
-  abrir_video(v.codigo)
+  estado.actual = null
+  poner_en_url(null)
 }
 
 /**
@@ -642,7 +647,7 @@ export function iniciar() {
 
   return Promise.all([cargar_catalogo(), entrada.then(cargar_yo)]).then(function () {
     if (!estado.error_carga) {
-      abrir_video_inicial(pedido)
+      entrada_inicial(pedido)
     }
   })
 }
@@ -655,7 +660,7 @@ export function iniciar() {
 export function reintentar_carga() {
   return cargar_catalogo().then(function () {
     if (!estado.error_carga) {
-      abrir_video_inicial(estado.actual)
+      entrada_inicial(estado.actual)
     }
   })
 }
@@ -680,8 +685,20 @@ export function salir() {
 /* ------------------------------------------------------------------ */
 
 /**
- * Abre un video: lo marca como actual, despliega su carpeta, deja `?v=` en la URL y baja su
- * detalle (transcripción y preguntas).
+ * Clave de una subsección dentro de `estado.secciones_abiertas`: el número de carpeta y la sección, porque
+ * la misma letra se repite en todas las carpetas ("A · …").
+ *
+ * @param {number} nro Número de la carpeta.
+ * @param {string|null} seccion Sección del video (con o sin letra).
+ * @returns {string}
+ */
+export function clave_de_subseccion(nro, seccion) {
+  return nro + '|' + clave_de_seccion(seccion)
+}
+
+/**
+ * Abre un video: lo marca como actual, despliega su carpeta y su subsección (sin plegar lo que ya
+ * estuviera abierto), deja `?v=` en la URL y baja su detalle (transcripción y preguntas).
  *
  * @param {string} codigo
  * @returns {void}
@@ -694,9 +711,10 @@ export function abrir_video(codigo) {
   }
   estado.actual = codigo
   estado.cajon = false
-  if (!estado.abiertas[v.carpeta]) {
-    estado.abiertas[v.carpeta] = true
-    guardar_preferencias()
+  estado.abiertas[v.carpeta] = true
+  /* Un video sin sección no tiene subsección que desplegar. */
+  if (v.seccion) {
+    estado.secciones_abiertas[clave_de_subseccion(v.carpeta, v.seccion)] = true
   }
   poner_en_url(codigo)
   cargar_detalle(codigo)
@@ -709,14 +727,87 @@ export function abrir_video(codigo) {
 }
 
 /**
- * Despliega o pliega una carpeta.
+ * Abre un curso del recorrido (una carpeta): lleva al video que corresponde, el que estaba a medias o,
+ * si terminó el anterior, el siguiente sin ver; con el curso completo (o sin sesión, que no tiene avance)
+ * abre el primero. De paso la lista de la izquierda despliega la carpeta y la subsección de ese video.
+ *
+ * @param {number} nro Número de la carpeta.
+ * @returns {void}
+ */
+export function abrir_curso(nro) {
+  /** Curso de ese número, armado con el orden del recorrido. */
+  const curso = armar_cursos(estado.carpetas, estado.videos).find(function (c) {
+    return c.nro === nro
+  })
+  if (!curso) {
+    return
+  }
+  /** Sin sesión no hay avance que mirar (decisión de Lucas): todo cuenta como sin ver. */
+  const con_sesion = !!estado.usuario
+  /** Video al que lleva el curso. */
+  const destino = video_al_abrir_curso(
+    curso.videos,
+    function (v) {
+      return con_sesion && terminado(v)
+    },
+    function (v) {
+      return con_sesion && fraccion(v) > 0.01
+    }
+  )
+  if (destino) {
+    abrir_video(destino.codigo)
+  }
+}
+
+/**
+ * Vuelve a la pantalla del recorrido: cierra el video abierto y le quita `?v=` a la URL. La lista de
+ * la izquierda queda como está (carpetas y subsecciones abiertas). El progreso pendiente del video sale
+ * solo: `DetalleVideo` lo registra y lo manda al desmontarse.
+ *
+ * @returns {void}
+ */
+export function volver_al_recorrido() {
+  estado.actual = null
+  poner_en_url(null)
+}
+
+/**
+ * Código del video que sigue a otro en el recorrido (el orden de la lista y de "Continuar"), para el botón
+ * "Siguiente" y la encuesta.
+ *
+ * @param {string} codigo
+ * @returns {string|null} null si es el último o si el código no existe.
+ */
+export function siguiente_de(codigo) {
+  if (!orden_cacheado) {
+    orden_cacheado = orden_del_recorrido(estado.carpetas, estado.videos)
+  }
+  /** Posición del video en el recorrido. */
+  const i = orden_cacheado.indexOf(codigo)
+  return i === -1 || i === orden_cacheado.length - 1 ? null : orden_cacheado[i + 1]
+}
+
+/**
+ * Despliega o pliega una carpeta. No se guarda: al entrar de nuevo todo vuelve a estar plegado.
  *
  * @param {number} nro
  * @returns {void}
  */
 export function alternar_carpeta(nro) {
   estado.abiertas[nro] = !estado.abiertas[nro]
-  guardar_preferencias()
+}
+
+/**
+ * Despliega o pliega una subsección de una carpeta.
+ *
+ * @param {number} nro Número de la carpeta.
+ * @param {string} clave Clave de la sección (la sección tal cual: "B · Pedidos").
+ * @returns {void}
+ */
+export function alternar_seccion(nro, clave) {
+  /** Clave en el mapa de subsecciones abiertas. */
+  const k = clave_de_subseccion(nro, clave)
+  estado.secciones_abiertas[k] = !estado.secciones_abiertas[k]
 }
 
 /**

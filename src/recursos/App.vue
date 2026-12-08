@@ -38,7 +38,8 @@
           Todavía no hay videos publicados. Volvé a mirar en unos días.
         </div>
         <detalle-video v-else-if="video_actual" :key="video_actual.codigo" :video="video_actual" />
-        <div v-else class="vacio">Elegí un video de la izquierda.</div>
+        <!-- Sin video abierto: el recorrido de cursos (una tarjeta por carpeta). -->
+        <recorrido v-else ref="recorrido" />
       </section>
     </main>
 
@@ -50,6 +51,8 @@
 import Cabecera from './components/Cabecera.vue'
 import BarraCarpetas from './components/BarraCarpetas.vue'
 import DetalleVideo from './components/DetalleVideo.vue'
+import Recorrido from './components/recorrido/Index.vue'
+import { accion_de_escape } from './recorrido'
 import {
   estado,
   iniciar,
@@ -58,6 +61,7 @@ import {
   video_por_codigo,
   enviar_progreso,
   cerrar_aviso,
+  volver_al_recorrido,
 } from './estado'
 
 /** Ancho a partir del cual la barra de carpetas pasa a cajón (el mismo del CSS). */
@@ -70,7 +74,7 @@ const CONSULTA_ANGOSTO = '(max-width: 860px)'
  */
 export default {
   name: 'CentroRecursos',
-  components: { Cabecera, BarraCarpetas, DetalleVideo },
+  components: { Cabecera, BarraCarpetas, DetalleVideo, Recorrido },
   data() {
     return {
       /** Estado compartido de la página. */
@@ -119,10 +123,22 @@ export default {
     },
   },
   watch: {
-    /** Al abrir otro video, el detalle vuelve arriba (como el prototipo). */
-    'estado.actual'() {
+    /**
+     * Al abrir otro video, el detalle vuelve arriba (como el prototipo). Al volver de un video al recorrido (Escape o
+     * "← Recorrido") el foco pasa al título del recorrido: el botón que lo tenía desaparece y el foco se perdería.
+     * @param {string|null} nuevo Código del video abierto ahora.
+     * @param {string|null} previo Código del video que estaba abierto.
+     */
+    'estado.actual'(nuevo, previo) {
       if (this.$refs.detalle) {
         this.$refs.detalle.scrollTop = 0
+      }
+      if (!nuevo && previo) {
+        this.$nextTick(() => {
+          if (this.$refs.recorrido) {
+            this.$refs.recorrido.enfocar_titulo()
+          }
+        })
       }
     },
   },
@@ -189,13 +205,33 @@ export default {
       enviar_progreso({ keepalive: true })
     },
     /**
-     * Escape cierra el cajón de carpetas.
+     * Escape: con el cajón de carpetas abierto lo cierra; si no y hay un video abierto, vuelve al recorrido. No actúa si
+     * otro ya atendió el evento (el buscador que limpia lo escrito, el menú de la cabecera que se cierra: los dos hacen
+     * `preventDefault`), si hay pantalla completa (Escape es del navegador) ni si el foco está en un campo de texto
+     * (por ejemplo las preguntas: no se tira lo que se está escribiendo). La prioridad vive en `accion_de_escape`.
      * @param {KeyboardEvent} ev
      * @returns {void}
      */
     al_tocar_tecla(ev) {
-      if (ev.key === 'Escape' && this.estado.cajon) {
+      if (ev.key !== 'Escape' || ev.isComposing) {
+        return
+      }
+      /** Elemento con el foco. */
+      const activo = document.activeElement
+      /** true si el foco está en algo donde se escribe. */
+      const foco_en_campo = !!activo && typeof activo.matches === 'function' && activo.matches('input, textarea, select, [contenteditable]')
+      /** Qué corresponde hacer. */
+      const accion = accion_de_escape({
+        ya_atendido: ev.defaultPrevented,
+        pantalla_completa: !!document.fullscreenElement,
+        cajon_abierto: this.estado.cajon,
+        foco_en_campo: foco_en_campo,
+        hay_video: !!this.estado.actual,
+      })
+      if (accion === 'cerrar_cajon') {
         this.estado.cajon = false
+      } else if (accion === 'volver_al_recorrido') {
+        volver_al_recorrido()
       }
     },
   },

@@ -1,5 +1,10 @@
 <template>
   <div class="ancho">
+    <!-- Vuelve a la pantalla del recorrido sin tocar la lista de la izquierda (lo mismo que Escape). Visible en todos los
+         anchos: es la salida para el teléfono y las pantallas táctiles, donde no hay tecla Escape. -->
+    <button type="button" class="volver-recorrido" title="Volver al recorrido (Esc)" @click="volver">
+      <span aria-hidden="true">←</span> Recorrido
+    </button>
     <div class="reproductor">
       <video
         ref="video"
@@ -145,6 +150,8 @@ import {
   video_por_codigo,
   carpeta_por_nro,
   abrir_video,
+  volver_al_recorrido,
+  siguiente_de,
   elegir_velocidad,
   registrar_tramo,
   anotar_posicion,
@@ -218,11 +225,11 @@ export default {
       return numero_de(this.video.codigo)
     },
     /**
-     * Video siguiente en el orden del guion, o null.
+     * Video siguiente en el orden del recorrido (el de la lista de la izquierda y el de "Continuar"), o null.
      * @returns {Object|null}
      */
     siguiente() {
-      return this.estado.videos[this.video.i + 1] || null
+      return video_por_codigo(siguiente_de(this.video.codigo))
     },
     /**
      * Relacionados que existen en el catálogo.
@@ -438,6 +445,13 @@ export default {
      */
     abrir(codigo) {
       abrir_video(codigo)
+    },
+    /**
+     * Vuelve a la pantalla del recorrido (botón "← Recorrido"). La lista de la izquierda queda como está.
+     * @returns {void}
+     */
+    volver() {
+      volver_al_recorrido()
     },
     /**
      * Barra espaciadora = play / pausa, salvo que se esté escribiendo o sobre un control.
