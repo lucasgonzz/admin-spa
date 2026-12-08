@@ -102,26 +102,53 @@
             </span>
           </button>
 
-          <!-- Videos de la carpeta, con sus secciones. Plegada no se dibuja. -->
+          <!-- Contenido de la carpeta abierta: sus subsecciones (A, B, C…), cada una plegable. Plegada no se dibuja.
+               Los videos que no tienen sección van directo, sin cabecera. -->
           <div v-if="c.abierta" class="videos">
-            <template v-for="fila in c.filas" :key="fila.clave">
-              <div v-if="fila.seccion" class="seccion">{{ fila.seccion }}</div>
+            <div
+              v-for="g in c.grupos"
+              :key="g.clave"
+              class="subseccion"
+              :class="{ abierta: g.abierta, completa: g.completa, 'sin-titulo': !g.titulo }"
+            >
+              <!-- Cabecera de la subsección: letra (o check), nombre y vistos/total. No lleva las clases `cab` ni `vid`
+                   (son las de la carpeta y del video). -->
               <button
-                v-else
+                v-if="g.titulo"
                 type="button"
-                class="vid"
-                :class="{ sel: fila.video.codigo === estado.actual }"
-                :aria-current="fila.video.codigo === estado.actual ? 'true' : null"
-                @click="abrir(fila.video.codigo)"
+                class="cab-seccion"
+                :aria-expanded="g.abierta ? 'true' : 'false'"
+                :aria-controls="g.id"
+                @click="alternar_subseccion(c.nro, g.clave)"
               >
-                <icono-estado :fraccion="fraccion_de(fila.video)" :hecho="terminado_de(fila.video)" />
-                <span class="t">
-                  {{ fila.video.titulo }}
-                  <small v-if="resto_de(fila.video)">{{ resto_de(fila.video) }}</small>
+                <span v-if="g.completa || g.letra" class="letra" aria-hidden="true">{{ g.completa ? '✓' : g.letra }}</span>
+                <span class="sec-nombre">{{ g.nombre }}</span>
+                <span class="sec-cuenta">
+                  <template v-if="con_sesion">{{ g.hechos }}/{{ g.n }}</template>
+                  <span class="flecha" aria-hidden="true">▶</span>
                 </span>
-                <span class="dur">{{ mmss(fila.video.duracion) }}</span>
               </button>
-            </template>
+
+              <!-- Videos de la subsección. Plegada no se dibuja. -->
+              <div v-if="!g.titulo || g.abierta" :id="g.titulo ? g.id : null" class="videos-seccion">
+                <button
+                  v-for="v in g.videos"
+                  :key="v.codigo"
+                  type="button"
+                  class="vid"
+                  :class="{ sel: v.codigo === estado.actual }"
+                  :aria-current="v.codigo === estado.actual ? 'true' : null"
+                  @click="abrir(v.codigo)"
+                >
+                  <icono-estado :fraccion="fraccion_de(v)" :hecho="terminado_de(v)" />
+                  <span class="t">
+                    {{ v.titulo }}
+                    <small v-if="resto_de(v)">{{ resto_de(v) }}</small>
+                  </span>
+                  <span class="dur">{{ mmss(v.duracion) }}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </template>
@@ -139,11 +166,14 @@ import {
   abrir_video,
   es_solo_lectura,
   alternar_carpeta,
+  alternar_seccion,
+  clave_de_subseccion,
   cargar_indice,
   reintentar_carga,
   video_por_codigo,
 } from '../estado'
 import { buscar } from '../buscador'
+import { agrupar_por_seccion, contar_vistos, letra_de_seccion } from '../recorrido'
 import { crear_registro_de_busquedas } from '../busquedas'
 import { enviar_busqueda } from '../api'
 import { mmss, minutos_texto } from '../utiles'
@@ -156,8 +186,13 @@ const LARGO_DE_PALABRA_A_MEDIAS = 2
 
 /**
  * Barra de carpetas: el buscador y la lista de carpetas desplegables con sus videos, como la
- * del prototipo (número, nombre, barra verde, n/N, check al completar; adentro las secciones y
+ * del prototipo (número, nombre, barra verde, n/N, check al completar; adentro las subsecciones y
  * cada video con su ícono de estado y "seguís en m:ss").
+ *
+ * Todo arranca plegado (misión recursos-roadmap-cursos): las carpetas y, adentro, las subsecciones (A, B, C…,
+ * cada una con su vistos/total si hay sesión). Los videos son el tercer nivel: video dentro de subsección dentro
+ * de carpeta. Un video sin sección se dibuja directo bajo su carpeta, sin cabecera intermedia. Abrir un video
+ * (desde el recorrido, un link o un resultado) despliega su carpeta y su subsección.
  *
  * Con algo escrito en el buscador la lista de carpetas se reemplaza por una lista plana de
  * resultados ordenados por relevancia (`buscador.js`): el título con lo encontrado resaltado, la
@@ -328,8 +363,8 @@ export default {
       }
     },
     /**
-     * Carpetas a dibujar, cada una con su avance y sus filas (secciones y videos). Es la lista de
-     * siempre; con algo escrito en el buscador no se usa (se muestran resultados).
+     * Carpetas a dibujar, cada una con su avance y sus subsecciones (cada una con sus videos y su avance). Es la
+     * lista de siempre; con algo escrito en el buscador no se usa (se muestran resultados).
      * @returns {Array<Object>}
      */
     carpetas_visibles() {
@@ -351,18 +386,25 @@ export default {
         }
         /** Avance de la carpeta. */
         const av = avance(vs)
-        /** Filas: un título por cada cambio de sección, y los videos. */
-        const filas = []
-        /** Sección de la fila anterior. */
-        let seccion = null
-        vs.forEach(function (v) {
-          if (v.seccion !== seccion) {
-            seccion = v.seccion
-            if (seccion) {
-              filas.push({ clave: 's-' + v.codigo, seccion: seccion })
-            }
-          }
-          filas.push({ clave: v.codigo, video: v })
+        /** Subsecciones de la carpeta (una por sección distinta, por letra), cada una con su avance y si está abierta. */
+        const grupos = []
+        agrupar_por_seccion(vs).forEach((g, i) => {
+          /** Letra de la sección ("B" de "B · Pedidos"), o null si no tiene ese formato. */
+          const letra = letra_de_seccion(g.titulo)
+          /** Vistos y total de la subsección (el mismo criterio que el avance de la carpeta). */
+          const vistos = contar_vistos(g.videos, (v) => this.con_sesion && terminado(v))
+          grupos.push({
+            clave: g.clave,
+            titulo: g.titulo,
+            letra: letra,
+            nombre: letra ? g.titulo.slice(letra.length).replace(/^\s*·\s*/, '') : g.titulo,
+            videos: g.videos,
+            hechos: vistos.vistos,
+            n: vistos.total,
+            completa: this.con_sesion && vistos.total > 0 && vistos.vistos === vistos.total,
+            abierta: !!this.estado.secciones_abiertas[clave_de_subseccion(c.nro, g.clave)],
+            id: 'sec-' + c.nro + '-' + i,
+          })
         })
         salida.push({
           nro: c.nro,
@@ -373,7 +415,7 @@ export default {
           }, 0),
           completa: this.con_sesion && av.n > 0 && av.hechos === av.n,
           abierta: !!this.estado.abiertas[c.nro],
-          filas: filas,
+          grupos: grupos,
         })
       })
       return salida
@@ -514,6 +556,15 @@ export default {
      */
     alternar(nro) {
       alternar_carpeta(nro)
+    },
+    /**
+     * Despliega o pliega una subsección de una carpeta.
+     * @param {number} nro Número de la carpeta.
+     * @param {string} clave Clave de la sección.
+     * @returns {void}
+     */
+    alternar_subseccion(nro, clave) {
+      alternar_seccion(nro, clave)
     },
     /**
      * @param {string} codigo
