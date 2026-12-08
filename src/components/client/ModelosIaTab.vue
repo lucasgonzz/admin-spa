@@ -41,8 +41,8 @@
       <h6 class="fw-semibold mb-1">Inteligencia artificial</h6>
       <p class="text-muted small mb-3">
         Qué modelo de IA usa este cliente para cada tarea. Se lee y se guarda en vivo en su sistema:
-        el admin no guarda copia. Si el modelo elegido es de un proveedor sin clave cargada en el
-        cliente, igual queda elegido y corre el que sí tiene clave hasta que se cargue.
+        el admin no guarda copia. Todas las tareas corren con DeepSeek: si falta la clave en el
+        cliente, la tarea queda sin IA hasta que se cargue (no hay otro proveedor de respaldo).
       </p>
 
       <!-- ============================================================ -->
@@ -89,9 +89,13 @@
                     <code class="ms-1">{{ tarea.datos.efectiva.modelo }}</code>
                   </template>
                   <span v-else class="text-danger">
-                    nada: el cliente no tiene cargada ninguna clave de IA (DEEPSEEK_API_KEY ni
-                    ANTHROPIC_API_KEY).
+                    nada: el cliente no tiene cargada la clave de IA (DEEPSEEK_API_KEY).
                   </span>
+                </div>
+
+                <!-- Cliente que tenía elegido un modelo de Claude: ya no existe, se dice qué corre ahora -->
+                <div v-if="nota_de_modelo_anterior(tarea)" class="alert alert-info py-1 px-2 small mb-0 mt-1">
+                  {{ nota_de_modelo_anterior(tarea) }}
                 </div>
 
                 <!-- Lo elegido no es lo que corre (fallback por clave faltante) -->
@@ -161,7 +165,23 @@ const TAREAS = [
 /** Variable del `.env` del cliente que habilita cada proveedor, para decir qué falta cargar. */
 const VARIABLE_DE_CLAVE = {
   deepseek: 'DEEPSEEK_API_KEY',
-  anthropic: 'ANTHROPIC_API_KEY',
+}
+
+/**
+ * Proveedores que el producto ya no usa: sus opciones del catálogo no se ofrecen en el selector.
+ * Un empresa-api viejo todavía las manda; el nuevo ya no.
+ */
+const PROVEEDORES_RETIRADOS = ['anthropic']
+
+/**
+ * Equivalencia de las opciones legadas de Claude con la opción de DeepSeek que corren hoy (la
+ * misma regla que aplica empresa-api al leer: haiku/sonnet -> Flash, opus -> Pro). Sólo sirve para
+ * explicar el cambio y para no marcar un "cambio pendiente" falso con un payload viejo.
+ */
+const EQUIVALENTE_DE_CLAUDE = {
+  claude_haiku: 'deepseek_flash',
+  claude_sonnet: 'deepseek_flash',
+  claude_opus: 'deepseek_pro',
 }
 
 /**
@@ -302,7 +322,7 @@ export default {
         const self = this
         TAREAS.forEach(function (tarea) {
           const datos = self.tareas[tarea.key]
-          seleccion[tarea.key] = datos && datos.opcion ? datos.opcion : null
+          seleccion[tarea.key] = datos && datos.opcion ? self.opcion_corriente(datos) : null
         })
         this.seleccion = seleccion
         this.cargado = true
@@ -331,11 +351,15 @@ export default {
         : self.opciones.map(function (opcion) {
           return opcion.id
         })
-      const elegida = tarea.datos ? tarea.datos.opcion : null
+      const elegida = tarea.datos ? self.opcion_corriente(tarea.datos) : null
       if (elegida && validas.indexOf(elegida) === -1) {
         validas.push(elegida)
       }
-      return validas.map(function (id) {
+      // Las opciones de Claude (payload de un empresa viejo) no se ofrecen nunca.
+      const ofrecibles = validas.filter(function (id) {
+        return !self.es_opcion_de_claude(id)
+      })
+      return ofrecibles.map(function (id) {
         const opcion = self.opcion_por_id(id)
         let etiqueta = nombre_opcion(id, opcion ? opcion.nombre : null)
         if (opcion && opcion.disponible === false) {
@@ -345,6 +369,59 @@ export default {
         }
         return { id: id, etiqueta: etiqueta }
       })
+    },
+    /**
+     * ¿Es una opción de un proveedor retirado (Claude)? Por id legado o por el proveedor del catálogo.
+     * @param {string} id
+     * @returns {boolean}
+     */
+    es_opcion_de_claude(id) {
+      if (Object.prototype.hasOwnProperty.call(EQUIVALENTE_DE_CLAUDE, id)) {
+        return true
+      }
+      const opcion = this.opcion_por_id(id)
+      return !!opcion && PROVEEDORES_RETIRADOS.indexOf(opcion.proveedor) !== -1
+    },
+    /**
+     * La opción de DeepSeek que corre una tarea: la elegida si ya es de DeepSeek, o su equivalente
+     * si un cliente viejo todavía informa una de Claude.
+     * @param {Object} datos - `tareas.<tarea>` del payload.
+     * @returns {string|null}
+     */
+    opcion_corriente(datos) {
+      if (!datos || !datos.opcion) {
+        return null
+      }
+      if (this.es_opcion_de_claude(datos.opcion)) {
+        return EQUIVALENTE_DE_CLAUDE[datos.opcion] || 'deepseek_flash'
+      }
+      return datos.opcion
+    },
+    /**
+     * Nota para un cliente que tenía elegido un modelo de Claude. Sirve con el payload nuevo (el
+     * valor crudo viaja en `opcion_guardada`) y con el viejo (viaja en `opcion`).
+     *
+     * Ej.: "Se usaba Claude Sonnet; desde esta versión corre DeepSeek Flash".
+     *
+     * @param {{key: string, datos: Object}} tarea
+     * @returns {string|null} null si no había un modelo de Claude guardado.
+     */
+    nota_de_modelo_anterior(tarea) {
+      const datos = tarea ? tarea.datos : null
+      if (!datos) {
+        return null
+      }
+      let guardada = null
+      if (datos.opcion_guardada && this.es_opcion_de_claude(datos.opcion_guardada)) {
+        guardada = datos.opcion_guardada
+      } else if (datos.opcion && this.es_opcion_de_claude(datos.opcion)) {
+        guardada = datos.opcion
+      }
+      if (!guardada) {
+        return null
+      }
+      return 'Se usaba ' + this.nombre_de_id(guardada) + '; desde esta versión corre ' +
+        this.nombre_de_id(this.opcion_corriente(datos) || EQUIVALENTE_DE_CLAUDE[guardada])
     },
     /**
      * Busca una opción del catálogo del cliente por id.
@@ -405,7 +482,8 @@ export default {
      */
     aviso_de(tarea) {
       const datos = tarea.datos
-      if (!datos || !datos.opcion || !datos.efectiva) {
+      if (!datos || !datos.opcion || !datos.efectiva || this.es_opcion_de_claude(datos.opcion)) {
+        // Con una opción legada de Claude no hay aviso de clave: la explica la nota del modelo anterior.
         return null
       }
       const efectiva = datos.efectiva
@@ -432,7 +510,7 @@ export default {
         return false
       }
       const elegida = this.seleccion[clave]
-      return elegida !== null && elegida !== undefined && elegida !== datos.opcion
+      return elegida !== null && elegida !== undefined && elegida !== this.opcion_corriente(datos)
     },
     /**
      * Errores del 422 del cliente para una tarea.
