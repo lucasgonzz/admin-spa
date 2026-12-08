@@ -129,7 +129,10 @@ describe('estado: recorrido de cursos', function () {
       configFile: false,
       root: RAIZ,
       plugins: [],
-      server: { middlewareMode: true },
+      // Sin vigilar archivos ni HMR: este servidor sólo compila módulos. `node --test` corre este archivo en paralelo con
+      // barra-carpetas.test.mjs (que ya levanta otro Vite) y cada servidor con watcher gasta una instancia de inotify:
+      // con la máquina cerca del tope (max_user_instances 128) el segundo ahogaba al primero con EMFILE.
+      server: { middlewareMode: true, watch: null, hmr: false },
       appType: 'custom',
       logLevel: 'error',
       optimizeDeps: { noDiscovery: true, include: [] },
