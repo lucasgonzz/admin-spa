@@ -347,20 +347,20 @@
                 </template>
               </div>
               <!-- Recorrido de Martín de la atención que terminó con este mensaje (auditoria-de-martin). -->
-              <martin-activity-card
-                v-for="atencion in martin_atenciones_bajo(message)"
-                :key="'martin-' + atencion.run_id"
-                :atencion="atencion" />
+              <template v-for="item in martin_atenciones_bajo(message)" :key="item.key">
+                <martin-activity-card v-if="item.type === 'attention'" :atencion="item.attention" />
+                <martin-activity-group v-else :group="item" />
+              </template>
             </div>
           </div>
         </div>
       </div>
       <!-- Atenciones de Martín que no se pueden ubicar bajo un mensaje suyo: al pie del hilo. -->
       <div v-if="martin_ubicacion.al_pie.length" class="support-martin-al-pie">
-        <martin-activity-card
-          v-for="atencion in martin_ubicacion.al_pie"
-          :key="'martin-' + atencion.run_id"
-          :atencion="atencion" />
+        <template v-for="item in martin_ubicacion.al_pie" :key="item.key">
+          <martin-activity-card v-if="item.type === 'attention'" :atencion="item.attention" />
+          <martin-activity-group v-else :group="item" />
+        </template>
       </div>
       <!-- Aviso de ventana vencida. Va al final del hilo y no en el pie de la pantalla para que
            quede pegado a lo último que se dijo: es la respuesta a "por qué no puedo contestar
@@ -410,7 +410,9 @@ import BorderProgressWrap from '@/components/support/BorderProgressWrap.vue'
 import MessageTicks from '@/components/support/MessageTicks.vue'
 import SupportTemplatePickerModal from '@/components/support/SupportTemplatePickerModal.vue'
 import MartinActivityCard from '@/components/support/MartinActivity/MartinActivityCard.vue'
-import { martin_activity_state, ubicar_atenciones, programar_recarga_de_actividad } from '@/utils/martin_activity'
+import MartinActivityGroup from '@/components/support/MartinActivity/MartinActivityGroup.vue'
+import { martin_activity_state, programar_recarga_de_actividad } from '@/utils/martin_activity'
+import { ubicar_atenciones, group_empty_attentions } from '@/utils/martin_activity_layout'
 import lead_conversation_date_dividers from '@/mixins/lead_conversation_date_dividers'
 import {
   media_type_of,
@@ -441,6 +443,7 @@ export default {
     MessageTicks,
     SupportTemplatePickerModal,
     MartinActivityCard,
+    MartinActivityGroup,
   },
   /* Secciones por día (message_date_sections) a partir del computed sorted_messages. */
   mixins: [lead_conversation_date_dividers],
@@ -497,7 +500,7 @@ export default {
   },
   computed: {
     /**
-     * Dónde va cada atención de Martín: bajo el último mensaje del soporte de su rango, o al pie.
+     * Dónde va cada atención de Martín (suelta o plegada en un grupo): bajo el último mensaje del soporte de su rango, o al pie.
      * Solo con la actividad del ticket que está abierto.
      *
      * @returns {{por_mensaje: Object<string, Array<Object>>, al_pie: Array<Object>}}
@@ -507,7 +510,8 @@ export default {
       if (this.loading || !estado.cargado || String(estado.ticket_id) !== String(this.active_ticket_id)) {
         return { por_mensaje: {}, al_pie: [] }
       }
-      return ubicar_atenciones(estado.atenciones, this.messages)
+      /* Las revisiones vacías consecutivas del mismo objetivo se pliegan en una sola línea. */
+      return group_empty_attentions(ubicar_atenciones(estado.atenciones, this.messages), estado.atenciones)
     },
     /**
      * «ticket:último mensaje»: cuando cambia dentro del mismo ticket, llegó un mensaje nuevo.
@@ -1047,7 +1051,7 @@ export default {
      * Clave para v-for: id persistido o token de optimista.
      */
     /**
-     * Atenciones de Martín que van bajo este mensaje.
+     * Items de Martín (tarjeta o grupo plegado) que van bajo este mensaje.
      *
      * @param {Object} message
      * @returns {Array<Object>}
