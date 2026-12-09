@@ -85,6 +85,26 @@
         <div class="form-text">Es lo que alcanza para empezar a trabajar. Vacío = se usa el porcentaje.</div>
         <div class="invalid-feedback d-block">{{ errors['implementaciones.para_arrancar'] }}</div>
       </div>
+      <!-- «Para arrancar (USD)» (C4): sólo si la API lo manda; con una API vieja no se muestra. -->
+      <div v-if="tiene_para_arrancar_usd" class="col-12 col-sm-6 col-md-4">
+        <label class="form-label small" for="precios_para_arrancar_usd">Para arrancar (USD)</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">US$</span>
+          <input
+            id="precios_para_arrancar_usd"
+            v-model.number="precios.implementaciones.para_arrancar_usd"
+            type="number"
+            min="0"
+            step="0.01"
+            class="form-control text-end"
+            placeholder="Vacío: monto por defecto"
+            :class="{ 'is-invalid': errors['implementaciones.para_arrancar_usd'] }"
+            :disabled="disabled"
+          />
+        </div>
+        <div class="form-text">Lo que muestra el diagnóstico de la web en la pregunta de cuánto invertir para arrancar.</div>
+        <div class="invalid-feedback d-block">{{ errors['implementaciones.para_arrancar_usd'] }}</div>
+      </div>
       <div class="col-12 col-sm-6 col-md-4">
         <label class="form-label small" for="precios_tres_juntos_descuento">Descuento de los tres juntos (%)</label>
         <div class="input-group input-group-sm">
@@ -158,6 +178,15 @@ export default {
     },
   },
   computed: {
+    /**
+     * Indica si la API mandó `implementaciones.para_arrancar_usd` (C4, puede venir null): con una API vieja
+     * que no trae la clave el campo no se muestra, así no se inventa un valor al guardar.
+     *
+     * @returns {boolean} true si la clave existe en el contrato cargado.
+     */
+    tiene_para_arrancar_usd() {
+      return Object.prototype.hasOwnProperty.call(this.precios.implementaciones, 'para_arrancar_usd')
+    },
     /**
      * Vista previa de los tres juntos con lo que se está editando (misma fórmula de la API).
      *
