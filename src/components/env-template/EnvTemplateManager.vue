@@ -296,7 +296,7 @@
                       >
                         <i class="bi bi-trash me-1" />{{ drafts[tpl.id].clear_value ? 'Se borra al guardar' : 'Borrar' }}
                       </button>
-                      <!-- Probar: solo ANTHROPIC_API_KEY del scope empresa; prueba la clave GUARDADA -->
+                      <!-- Probar: solo DEEPSEEK_API_KEY del scope empresa; prueba la clave GUARDADA -->
                       <button
                         v-if="can_probe(tpl)"
                         type="button"
@@ -450,7 +450,7 @@ import api from '@/utils/axios'
  * Variables secretas (claves, tokens, contraseñas): el servidor NO manda su valor; manda
  * `value_sensitive`, `value_set` y `value_tail` (últimos 4 caracteres, si es largo). El input
  * arranca vacío y solo se manda `value` si el operador escribió algo (vacío = "no tocar");
- * `clear_value: true` vacía la variable a propósito. ANTHROPIC_API_KEY (scope empresa) tiene
+ * `clear_value: true` vacía la variable a propósito. DEEPSEEK_API_KEY (scope empresa) tiene
  * además un botón "Probar" que valida la clave guardada contra el proveedor.
  */
 export default {
@@ -726,13 +726,13 @@ export default {
     },
 
     /**
-     * ¿Esta fila tiene botón "Probar"? Hoy solo ANTHROPIC_API_KEY del scope empresa.
+     * ¿Esta fila tiene botón "Probar"? Hoy solo DEEPSEEK_API_KEY del scope empresa.
      *
      * @param {Object} tpl Variable de template.
      * @returns {boolean}
      */
     can_probe(tpl) {
-      return this.scope === 'empresa' && tpl.key === 'ANTHROPIC_API_KEY'
+      return this.scope === 'empresa' && tpl.key === 'DEEPSEEK_API_KEY'
     },
 
     /**
