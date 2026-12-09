@@ -162,9 +162,10 @@
       <!-- Detalle de una misión de la bandeja: pedido del cliente y prompt editable. -->
       <detalle-mision
         v-if="detalle_mision_id"
+        ref="detalle_mision"
         :key="'ell-dm-' + detalle_mision_id"
         :mission_id="detalle_mision_id"
-        @cerrar="detalle_mision_id = null"
+        @cerrar="cerrar_detalle"
         @guardado="cargar"
       />
 
@@ -580,8 +581,28 @@ export default {
      * @param {Object} item Item de la bandeja con `mission_id`.
      */
     abrir_detalle(item) {
+      // Cambiar de misión re-monta el panel: si hay texto sin guardar se pide confirmación antes.
+      if (item.mission_id !== this.detalle_mision_id && !this.cerrar_detalle(false)) {
+        return
+      }
       this.panel = null
       this.detalle_mision_id = item.mission_id
+    },
+    /**
+     * Cierra el detalle de misión salvo que haya cambios sin guardar y el usuario cancele el descarte.
+     *
+     * @param {boolean} [cerrar=true] false para sólo pedir la confirmación sin cerrar (el llamador sigue con otra misión).
+     * @returns {boolean} true si se puede seguir; false si el usuario canceló y el panel queda como estaba.
+     */
+    cerrar_detalle(cerrar = true) {
+      const panel = this.$refs.detalle_mision
+      if (panel && typeof panel.confirmar_descarte === 'function' && !panel.confirmar_descarte()) {
+        return false
+      }
+      if (cerrar) {
+        this.detalle_mision_id = null
+      }
+      return true
     },
     iniciar_mision(item) {
       const actual = this.solicitudes_inicio[item.id]
@@ -874,7 +895,9 @@ export default {
      * @param {('openclaw'|'misiones')} nombre
      */
     on_abrir_panel(nombre) {
-      this.detalle_mision_id = null
+      if (!this.cerrar_detalle()) {
+        return
+      }
       this.panel = this.panel === nombre ? null : nombre
       if (this.panel) {
         this.mostrar_bandeja = false
@@ -898,7 +921,8 @@ export default {
         return
       }
       if (this.detalle_mision_id) {
-        this.detalle_mision_id = null
+        // Si hay cambios sin guardar pide confirmación; al cancelar el detalle sigue abierto.
+        this.cerrar_detalle()
       } else if (this.panel) {
         this.panel = null
       } else if (this.mostrar_bandeja) {

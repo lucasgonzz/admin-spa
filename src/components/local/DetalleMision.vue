@@ -226,6 +226,18 @@ export default {
           self.error = self.mensaje_de_error(e, 'No se pudo guardar. Probá de nuevo.')
         })
     },
+    /**
+     * Antes de cerrar o cambiar de misión: si hay texto sin guardar pide confirmación.
+     * Lo llama Index.vue (por ref) en cada camino que desmonta el panel.
+     *
+     * @returns {boolean} true si se puede seguir (sin cambios o el usuario aceptó descartar); false si canceló.
+     */
+    confirmar_descarte() {
+      if (!this.hay_cambios) {
+        return true
+      }
+      return window.confirm('Hay cambios sin guardar. ¿Descartarlos?')
+    },
     /** Vuelve el textarea al texto guardado. */
     descartar() {
       if (this.detalle) {
