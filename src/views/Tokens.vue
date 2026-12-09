@@ -101,6 +101,68 @@
         </div>
       </div>
 
+      <!-- ============================================================ -->
+      <!-- Gasto en embeddings de OpenAI, con nombre propio. Ya está     -->
+      <!-- sumado en las tres cifras de arriba: acá sólo se desglosa.   -->
+      <!-- ============================================================ -->
+      <div class="card border-0 tokens-panel mb-4">
+        <div class="card-body">
+          <p class="tokens-panel__titulo mb-3">Embeddings (OpenAI)</p>
+
+          <p v-if="!resumen_embeddings.hay_consumo" class="text-muted small fst-italic mb-0">
+            Sin consumo de embeddings en el período.
+          </p>
+
+          <div v-else>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Total</p>
+                <p class="tokens-proveedor__valor mb-0">{{ costo_visible(resumen_embeddings.costo_usd) }}</p>
+                <!-- En dos renglones: a 360px una línea única se parte por la mitad de un número. -->
+                <p class="tokens-cifra__pie mb-0">
+                  <span class="d-block">{{ numero(resumen_embeddings.tokens) }} tokens</span>
+                  <span class="d-block">{{ numero(resumen_embeddings.llamadas) }} llamadas</span>
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Indexar catálogo</p>
+                <p class="tokens-proveedor__valor mb-0">{{ resumen_embeddings.indexar ? costo_visible(resumen_embeddings.indexar.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.indexar ? numero(resumen_embeddings.indexar.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Búsqueda</p>
+                <p class="tokens-proveedor__valor mb-0">{{ resumen_embeddings.busqueda ? costo_visible(resumen_embeddings.busqueda.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.busqueda ? numero(resumen_embeddings.busqueda.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+            </div>
+
+            <p v-if="resumen_embeddings.otros.length > 0" class="tokens-tabla__nota mb-0 mt-2">
+              Otros:
+              <span v-for="(parte, indice) in resumen_embeddings.otros" :key="parte.proceso">
+                {{ indice > 0 ? ', ' : '' }}{{ parte.nombre }} {{ numero(parte.tokens) }} tokens · {{ costo_visible(parte.costo_usd) }}
+              </span>
+            </p>
+
+            <p
+              v-if="resumen_embeddings.modelos_sin_precio.length > 0 && (resumen_embeddings.costo_parcial || resumen_embeddings.costo_usd === null)"
+              class="tokens-tabla__nota mb-0 mt-2"
+            >
+              No incluye {{ resumen_embeddings.modelos_sin_precio.join(', ') }}: sin precio cargado.
+            </p>
+
+            <p class="tokens-tabla__nota mb-0 mt-2">
+              Indexar catálogo: los vectores de cada artículo para buscarlo por significado.
+              Búsqueda: uno por cada consulta, por ejemplo cada respuesta del agente de WhatsApp.
+              Ya están sumados en el total de arriba.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <!-- Serie por día de toda la plataforma. -->
       <div class="card border-0 tokens-panel mb-4">
         <div class="card-body">
@@ -196,7 +258,7 @@
                   </thead>
                   <tbody>
                     <tr v-for="fila in por_proceso" :key="fila.proceso">
-                      <td>{{ fila.proceso || '(sin acción)' }}</td>
+                      <td :title="fila.proceso">{{ nombre_de_proceso(fila.proceso) }}</td>
                       <td class="text-end">{{ numero(fila.tokens) }}</td>
                       <td class="text-end">{{ costo_visible(fila.costo_usd) }}</td>
                     </tr>
@@ -380,6 +442,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor } from '@/utils/ia'
 import { usd_serper_visible } from '@/components/client/tokens/serper_del_mes'
+import { nombre_de_proceso, resumen_de_embeddings } from '@/components/client/tokens/procesos_ia'
 
 /**
  * Pantalla "Tokens": el consumo de IA de TODOS los clientes juntos.
@@ -465,6 +528,13 @@ export default {
      */
     serper_por_cliente() {
       return this.serper && Array.isArray(this.serper.por_cliente) ? this.serper.por_cliente : []
+    },
+    /**
+     * Resumen del gasto en embeddings de OpenAI, calculado de `por_proceso`.
+     * @returns {Object} ver `resumen_de_embeddings`
+     */
+    resumen_embeddings() {
+      return resumen_de_embeddings(this.por_proceso)
     },
     /**
      * Días del rango completo, con los que no tuvieron consumo rellenados en cero.
@@ -595,6 +665,14 @@ export default {
     this.elegir_atajo(30)
   },
   methods: {
+    /**
+     * Nombre legible de un proceso de IA (cae al slug si es nuevo, '(sin acción)' si viene vacío).
+     * @param {string|null} proceso
+     * @returns {string}
+     */
+    nombre_de_proceso(proceso) {
+      return nombre_de_proceso(proceso)
+    },
     /**
      * Fija el rango a los últimos N días y recarga.
      * @param {number} dias

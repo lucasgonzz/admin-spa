@@ -288,6 +288,68 @@
       </div>
 
       <!-- ============================================================ -->
+      <!-- Gasto en embeddings de OpenAI, con nombre propio. Ya está     -->
+      <!-- sumado en las tres cifras de arriba: acá sólo se desglosa.   -->
+      <!-- ============================================================ -->
+      <div class="card border-0 tokens-panel mb-4">
+        <div class="card-body">
+          <p class="tokens-panel__titulo mb-3">Embeddings (OpenAI)</p>
+
+          <p v-if="!resumen_embeddings.hay_consumo" class="text-muted small fst-italic mb-0">
+            Sin consumo de embeddings en el período.
+          </p>
+
+          <div v-else>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Total</p>
+                <p class="tokens-embeddings__valor mb-0">{{ costo_visible(resumen_embeddings.costo_usd) }}</p>
+                <!-- En dos renglones: a 360px una línea única se parte por la mitad de un número. -->
+                <p class="tokens-cifra__pie mb-0">
+                  <span class="d-block">{{ numero(resumen_embeddings.tokens) }} tokens</span>
+                  <span class="d-block">{{ numero(resumen_embeddings.llamadas) }} llamadas</span>
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Indexar catálogo</p>
+                <p class="tokens-embeddings__valor mb-0">{{ resumen_embeddings.indexar ? costo_visible(resumen_embeddings.indexar.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.indexar ? numero(resumen_embeddings.indexar.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Búsqueda</p>
+                <p class="tokens-embeddings__valor mb-0">{{ resumen_embeddings.busqueda ? costo_visible(resumen_embeddings.busqueda.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.busqueda ? numero(resumen_embeddings.busqueda.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+            </div>
+
+            <p v-if="resumen_embeddings.otros.length > 0" class="tokens-tabla__nota mb-0 mt-2">
+              Otros:
+              <span v-for="(parte, indice) in resumen_embeddings.otros" :key="parte.proceso">
+                {{ indice > 0 ? ', ' : '' }}{{ parte.nombre }} {{ numero(parte.tokens) }} tokens · {{ costo_visible(parte.costo_usd) }}
+              </span>
+            </p>
+
+            <p
+              v-if="resumen_embeddings.modelos_sin_precio.length > 0 && (resumen_embeddings.costo_parcial || resumen_embeddings.costo_usd === null)"
+              class="tokens-tabla__nota mb-0 mt-2"
+            >
+              No incluye {{ resumen_embeddings.modelos_sin_precio.join(', ') }}: sin precio cargado.
+            </p>
+
+            <p class="tokens-tabla__nota mb-0 mt-2">
+              Indexar catálogo: los vectores de cada artículo para buscarlo por significado.
+              Búsqueda: uno por cada consulta, por ejemplo cada respuesta del agente de WhatsApp.
+              Ya están sumados en el total de arriba.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
       <!-- Serie por día. Barras con divs: no se estrena una librería   -->
       <!-- de gráficos para una serie diaria.                           -->
       <!-- ============================================================ -->
@@ -341,7 +403,7 @@
                   </thead>
                   <tbody>
                     <tr v-for="fila in por_proceso" :key="fila.proceso">
-                      <td>{{ fila.proceso || '(sin acción)' }}</td>
+                      <td :title="fila.proceso">{{ nombre_de_proceso(fila.proceso) }}</td>
                       <td class="text-end">{{ numero(fila.llamadas) }}</td>
                       <td class="text-end">{{ numero(fila.tokens) }}</td>
                       <td class="text-end">{{ costo_visible(fila.costo_usd) }}</td>
@@ -554,6 +616,7 @@ import { nombre_proveedor, nombre_pensamiento } from '@/utils/ia'
 import ImagePlanCard from './ImagePlanCard.vue'
 import { etiqueta_de_rol } from './tokens/rol_de_persona'
 import { renglon_serper, usd_serper_visible } from './tokens/serper_del_mes'
+import { nombre_de_proceso, resumen_de_embeddings } from './tokens/procesos_ia'
 
 /**
  * Pestaña "Tokens" del detalle del cliente (admin-spa).
@@ -691,6 +754,13 @@ export default {
     }
   },
   computed: {
+    /**
+     * Resumen del gasto en embeddings de OpenAI, calculado de `por_proceso`.
+     * @returns {Object} ver `resumen_de_embeddings`
+     */
+    resumen_embeddings() {
+      return resumen_de_embeddings(this.por_proceso)
+    },
     /**
      * Días del rango completo, con los que no tuvieron consumo rellenados en cero.
      *
@@ -939,6 +1009,14 @@ export default {
     this.inicializar_plan()
   },
   methods: {
+    /**
+     * Nombre legible de un proceso de IA (cae al slug si es nuevo, '(sin acción)' si viene vacío).
+     * @param {string|null} proceso
+     * @returns {string}
+     */
+    nombre_de_proceso(proceso) {
+      return nombre_de_proceso(proceso)
+    },
     /**
      * Etiqueta «Dueño» / «Empleado» de una fila de "Por persona" ('' si no hay rol).
      * @param {Object} fila
@@ -1554,6 +1632,14 @@ export default {
   letter-spacing: -0.02em;
 }
 
+/* Cifras del panel de embeddings: más chicas que las tarjetas del total, con el mismo peso. */
+.tokens-embeddings__valor {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
 .tokens-cifra__pie {
   font-size: 0.75rem;
   color: #6c757d;
@@ -1740,6 +1826,10 @@ export default {
 @media (max-width: 575.98px) {
   .tokens-cifra__valor {
     font-size: 1.4rem;
+  }
+
+  .tokens-embeddings__valor {
+    font-size: 1.25rem;
   }
 
   .tokens-serie__pista {
