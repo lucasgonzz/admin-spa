@@ -254,10 +254,11 @@ function es_elegible(cuota) {
  *
  * @param {Object|null} cuota
  * @param {boolean} [en_curso_local] true si en esta pantalla corre ahora el envío de esta cuota
- * @returns {'pdf'|'verificar'|'facturar'|null}
- *   'pdf' si la factura está autorizada (aunque la cuota ya no sea facturable); 'verificar' si
- *   quedó incierta, enviando sin envío en curso acá (corte o recarga) o en un estado desconocido;
- *   'facturar' si es elegible y no tiene factura; null en cualquier otro caso.
+ * @returns {'pdf'|'verificar'|'reenviar'|'facturar'|null}
+ *   'pdf' si la factura está autorizada (aunque la cuota ya no sea facturable); 'reenviar' si
+ *   ARCA confirmó que el número no quedó registrado (volver a verificar sería un bucle);
+ *   'verificar' si quedó incierta, enviando sin envío en curso acá (corte o recarga) o en un
+ *   estado desconocido; 'facturar' si es elegible y no tiene factura; null en cualquier otro caso.
  */
 export function accion_de_factura(cuota, en_curso_local = false) {
   if (!cuota) {
@@ -266,6 +267,9 @@ export function accion_de_factura(cuota, en_curso_local = false) {
   if (cuota.factura) {
     if (cuota.factura.estado === 'autorizada') {
       return 'pdf'
+    }
+    if (cuota.factura.estado === 'reenviable') {
+      return 'reenviar'
     }
     if (cuota.factura.estado === 'enviando' && en_curso_local) {
       return null
@@ -352,4 +356,49 @@ export function armar_payload_de_factura(cuota, formulario) {
     }
   }
   return payload
+}
+
+/**
+ * Total en pesos guardado del intento `reenviable` de la cuota, a centavos.
+ *
+ * @param {Object|null} cuota
+ * @returns {number|null} null si la factura no es reenviable o su total no es positivo
+ */
+function importe_de_reenvio(cuota) {
+  if (!cuota || !cuota.factura || cuota.factura.estado !== 'reenviable') {
+    return null
+  }
+  return importe_positivo(cuota.factura.importe_total)
+}
+
+/**
+ * Cuerpo del POST `client/{id}/licencias/{cuotaId}/factura` para reenviar un intento `reenviable`.
+ * La API reenvía el MISMO comprobante (número, fecha, documento e importe del intento) y sólo
+ * contrasta el importe: no se piden ni mandan cotización ni descripción.
+ *
+ * @param {Object|null} cuota
+ * @returns {{importe: number}|null} null si no hay nada que reenviar
+ */
+export function armar_payload_de_reenvio(cuota) {
+  const importe = importe_de_reenvio(cuota)
+  return importe === null ? null : { importe: importe }
+}
+
+/**
+ * Texto de la confirmación del reenvío, con el total guardado y sus centavos (es el número que la
+ * API contrasta y el que sale en el comprobante).
+ *
+ * @param {Object|null} cuota
+ * @returns {string} vacío si no hay nada que reenviar
+ */
+export function confirmacion_de_reenvio(cuota) {
+  const importe = importe_de_reenvio(cuota)
+  if (importe === null) {
+    return ''
+  }
+  const total = '$' + importe.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return (
+    'ARCA confirmó que la Factura C de la cuota ' + cuota.numero + ' no quedó registrada. ' +
+    'Se reenvía el mismo comprobante (mismo número, fecha e importe), por ' + total + '. ¿Reenviar?'
+  )
 }

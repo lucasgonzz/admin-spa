@@ -53,6 +53,15 @@
                 <span v-if="!cuota.factura.afip_produccion" class="badge text-bg-warning ms-1" title="Comprobante de prueba, sin validez fiscal">Homologación</span>
               </div>
               <div v-else-if="accion(cuota) === 'verificar'" class="small text-warning-emphasis mt-1">Factura sin confirmar</div>
+              <!-- reenviable no es un rechazo: ARCA confirmó que el número no quedó registrado y se reenvía el mismo comprobante. -->
+              <div
+                v-else-if="accion(cuota) === 'reenviar'"
+                class="small text-warning-emphasis mt-1"
+                title="ARCA confirmó que este comprobante no quedó registrado. Se puede reenviar el mismo, con el mismo número e importe."
+              >
+                Factura no registrada en ARCA · reenviar
+                · {{ format_monto_con_moneda(cuota.factura.importe_total, 'ARS') }}
+              </div>
               <div v-else-if="cuota.factura" class="small text-muted mt-1">Emitiendo factura...</div>
             </td>
             <td class="small">{{ cuota.observacion || '' }}</td>
@@ -79,6 +88,18 @@
               >
                 <i class="bi bi-arrow-repeat"></i>
                 {{ en_curso_id === cuota.id ? 'Verificando...' : 'Verificar' }}
+              </button>
+              <button
+                v-else-if="accion(cuota) === 'reenviar'"
+                type="button"
+                class="btn btn-outline-warning btn-sm py-0 me-1"
+                title="Reenviar a ARCA el mismo comprobante, que no quedó registrado"
+                :aria-label="'Reenviar a ARCA la factura de la cuota ' + cuota.numero"
+                :disabled="en_curso_id === cuota.id"
+                @click="reenviar_factura(cuota)"
+              >
+                <i class="bi bi-send"></i>
+                {{ en_curso_id === cuota.id ? 'Reenviando...' : 'Reenviar' }}
               </button>
               <button
                 v-else-if="accion(cuota) === 'pdf'"
@@ -242,7 +263,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import { etiqueta_corta, formatear_fecha, hoy_iso, mes_corriente, partes_de_periodo } from '@/components/cobranzas/meses'
 import { format_monto_con_moneda } from '@/components/cobranzas/plata'
-import { accion_de_factura } from '@/components/cobranzas/facturacion_cuota'
+import { accion_de_factura, armar_payload_de_reenvio, confirmacion_de_reenvio } from '@/components/cobranzas/facturacion_cuota'
 import FacturaCuotaForm from './FacturaCuotaForm.vue'
 
 /**
@@ -259,7 +280,9 @@ import FacturaCuotaForm from './FacturaCuotaForm.vue'
  * cada operación se emite `cambio` y el orquestador vuelve a pedir `GET client/{id}/ventas`.
  *
  * Factura C por cuota (misión arca-cuotas-ventas, 9/12/2026): cada cuota de venta ofrece Facturar,
- * Verificar con ARCA o Ver/Imprimir PDF según `accion_de_factura`. Una API anterior no manda
+ * Verificar con ARCA, Reenviar o Ver/Imprimir PDF según `accion_de_factura`. Reenviar aparece cuando
+ * ARCA confirmó que el número no quedó registrado (`reenviable`) y manda el mismo comprobante, con su
+ * total guardado, por la ruta de emisión. Una API anterior no manda
  * `facturable` y la acción no aparece. La emisión va por `POST client/{id}/licencias/{cuotaId}/factura`,
  * la verificación por `POST client/{id}/cuota-factura/{invoiceId}/reconciliar` y el PDF por
  * `GET client/{id}/cuota-factura/{invoiceId}/pdf` (autenticado, se abre como blob en otra pestaña).
@@ -604,10 +627,11 @@ export default {
     },
     /**
      * Avisa el resultado de una emisión o verificación (`{ok, ya_facturado, incierta, error_message,
-     * factura}`) y devuelve el mensaje de error si ARCA no la autorizó ni quedó pendiente de verificar.
+     * factura}`) y devuelve el mensaje de error si ARCA no la autorizó ni quedó pendiente de verificar
+     * o de reenviar.
      * @param {Object} cuota
      * @param {Object} resultado cuerpo de la respuesta 200 de la API
-     * @returns {string} vacío si se autorizó o quedó incierta
+     * @returns {string} vacío si se autorizó, quedó incierta o quedó reenviable
      */
     avisar_resultado(cuota, resultado) {
       const datos = resultado || {}
@@ -618,6 +642,11 @@ export default {
       }
       if (datos.incierta) {
         this.avisar('ARCA todavía no confirmó la factura de la cuota ' + cuota.numero + '. Probá «Verificar» en unos minutos.', 'warning')
+        return ''
+      }
+      if (datos.factura && datos.factura.estado === 'reenviable') {
+        // No es un rechazo: el número no quedó registrado y la fila ofrece reenviar el mismo comprobante.
+        this.avisar('ARCA confirmó que la factura de la cuota ' + cuota.numero + ' no quedó registrada. Usá «Reenviar» para mandar el mismo comprobante.', 'warning')
         return ''
       }
       return datos.error_message || 'ARCA no autorizó la factura.'
@@ -679,6 +708,44 @@ export default {
         .catch(function (error) {
           self.en_curso_id = null
           self.avisar(resolve_error_message(error), 'danger')
+          self.$emit('cambio')
+        })
+    },
+    /**
+     * Reenvía un intento `reenviable` por POST client/{id}/licencias/{cuotaId}/factura con
+     * `{importe: importe_total}`, previa confirmación con ese total. La API reutiliza el comprobante
+     * íntegro del intento (número, fecha, documento, cotización y descripción). Recarga siempre:
+     * aunque falle la red, el reenvío pudo quedar en curso y la fila tiene que pasar a Verificar.
+     * @param {Object} cuota
+     */
+    reenviar_factura(cuota) {
+      const self = this
+      if (this.en_curso_id) {
+        return
+      }
+      const payload = armar_payload_de_reenvio(cuota)
+      if (!payload) {
+        self.avisar('La factura de la cuota ' + cuota.numero + ' no tiene un total guardado para reenviar. Recargá la pantalla.', 'danger')
+        return
+      }
+      if (!window.confirm(confirmacion_de_reenvio(cuota))) {
+        return
+      }
+      self.en_curso_id = cuota.id
+      api
+        .post('/client/' + this.client_id + '/licencias/' + cuota.id + '/factura', payload, { silent_error: true })
+        .then(function (response) {
+          self.en_curso_id = null
+          const error = self.avisar_resultado(cuota, response.data)
+          if (error) {
+            self.avisar(error, 'danger')
+          }
+          self.$emit('cambio')
+        })
+        .catch(function (error) {
+          self.en_curso_id = null
+          self.avisar(resolve_error_message(error), 'danger')
+          self.$emit('cambio')
         })
     },
     /**
