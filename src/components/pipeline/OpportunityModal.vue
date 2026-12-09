@@ -268,6 +268,12 @@
       <compromiso-vigente v-if="opportunity && opportunity.subject_type === 'lead' && opportunity.lead_id" ref="compromiso_vigente" :lead_id="opportunity.lead_id" />
 
       <!--
+        Diagnóstico web (misión formulario-calificacion-leads): resultado y respuestas del cuestionario de la
+        landing, sólo para un lead. La tarjeta se oculta sola si no hay cuestionarios o la API es vieja (404).
+      -->
+      <cuestionario-card v-if="opportunity && opportunity.subject_type === 'lead' && opportunity.lead_id" :lead-id="opportunity.lead_id" />
+
+      <!--
         Cómo llegó (misión leads-referidos-compromisos, E1): sólo para un lead que NO llegó por un anuncio ni por la
         web (referido, WhatsApp de Lucas, llamada). Juan lo lee antes de llamar: de dónde vino, quién lo recomendó y
         lo que ya se habló. Viene de GET lead/{id}; si el pedido falla o el lead es común, el bloque no se muestra.
@@ -445,6 +451,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 // 🔴 Compartido con la pestaña Resumen del lead, que es su primer uso: acá se consume tal cual.
 import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
 import CompromisoVigente from '@/components/lead/CompromisoVigente.vue'
+import CuestionarioCard from '@/components/lead/CuestionarioCard.vue'
 import PruebaEnFicha from '@/components/prueba/PruebaEnFicha.vue'
 import ConversationChannels from '@/components/pipeline/ConversationChannels.vue'
 import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
@@ -518,7 +525,7 @@ const ETIQUETAS_DE_ACTIVIDAD = {
  */
 export default {
   name: 'PipelineOpportunityModal',
-  components: { BaseModal, CallSummaryPanel, CompromisoVigente, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, PruebaEnFicha, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
+  components: { BaseModal, CallSummaryPanel, CompromisoVigente, CuestionarioCard, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, PruebaEnFicha, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
   props: {
     /** Visibilidad del modal. */
     show: { type: Boolean, default: true },
