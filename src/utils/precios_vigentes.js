@@ -107,6 +107,22 @@ export function normalize_para_arrancar(value) {
 }
 
 /**
+ * Normaliza el campo «Para arrancar (USD)» (`implementaciones.para_arrancar_usd`, contrato C4) antes de guardar:
+ * vacío, null, undefined o 0 significan «sin monto» (null). Un texto numérico se convierte a número.
+ *
+ * @param {*} value Valor del campo (con `v-model.number` un input vacío deja '').
+ * @returns {number|null} El monto en USD, o null si no hay.
+ */
+export function normalize_para_arrancar_usd(value) {
+  /* Un texto numérico («400») se convierte antes de juzgarlo: is_missing_number lo tomaría por faltante. */
+  const numero = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+  if (is_missing_number(numero) || numero === 0) {
+    return null
+  }
+  return numero
+}
+
+/**
  * Calcula el abono con el descuento de bienvenida: `abono * (100 - porcentaje) / 100`.
  *
  * @param {number} fee Abono mensual de lista, en pesos.
@@ -442,6 +458,10 @@ export function build_save_payload(precios) {
   if (cuerpo.implementaciones && Object.prototype.hasOwnProperty.call(cuerpo.implementaciones, 'para_arrancar')) {
     cuerpo.implementaciones.para_arrancar = normalize_para_arrancar(cuerpo.implementaciones.para_arrancar)
   }
+  /* «Para arrancar (USD)» (C4): igual criterio; con una API vieja que no manda la clave no se inventa. */
+  if (cuerpo.implementaciones && Object.prototype.hasOwnProperty.call(cuerpo.implementaciones, 'para_arrancar_usd')) {
+    cuerpo.implementaciones.para_arrancar_usd = normalize_para_arrancar_usd(cuerpo.implementaciones.para_arrancar_usd)
+  }
   return cuerpo
 }
 
@@ -570,6 +590,10 @@ export function validate_precios(precios) {
   if (!is_missing_number(implementaciones.para_arrancar)) {
     check('implementaciones.para_arrancar', implementaciones.para_arrancar, 0, MAX_MONTO, 2)
   }
+  /* «Para arrancar (USD)» es opcional: vacío o null = la landing usa su monto por defecto. */
+  if (!is_missing_number(implementaciones.para_arrancar_usd)) {
+    check('implementaciones.para_arrancar_usd', implementaciones.para_arrancar_usd, 0, MAX_MONTO, 2)
+  }
   check('implementaciones.tres_juntos.descuento_porcentaje', (implementaciones.tres_juntos || {}).descuento_porcentaje, 0, 100, 2)
   ;(implementaciones.items || []).forEach(function (item) {
     check('implementaciones.items.' + item.clave + '.precio', item.precio, 0, MAX_MONTO, 2)
@@ -615,6 +639,7 @@ export function list_field_error_keys(precios) {
     'agentes.aviso_consumo_porcentaje',
     'implementaciones.anticipo_porcentaje',
     'implementaciones.para_arrancar',
+    'implementaciones.para_arrancar_usd',
     'implementaciones.tres_juntos.descuento_porcentaje',
     'costos_meta.vigente_desde',
     'costos_meta.mensajes_libres_gratis_por_mes',
