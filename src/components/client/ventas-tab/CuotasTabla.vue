@@ -646,6 +646,11 @@ export default {
       }
       if (datos.factura && datos.factura.estado === 'reenviable') {
         // No es un rechazo: el número no quedó registrado y la fila ofrece reenviar el mismo comprobante.
+        // Si la API explica por qué no se pudo reenviar, ese motivo reemplaza al texto genérico.
+        if (datos.error_message) {
+          this.avisar(datos.error_message, 'warning')
+          return ''
+        }
         this.avisar('ARCA confirmó que la factura de la cuota ' + cuota.numero + ' no quedó registrada. Usá «Reenviar» para mandar el mismo comprobante.', 'warning')
         return ''
       }
