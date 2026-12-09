@@ -242,6 +242,64 @@
         </div>
       </div>
     </template>
+
+    <!-- ============================================================ -->
+    <!-- Costo por consulta de las búsquedas en internet (Serper),     -->
+    <!-- misión serper-cobro-por-negocio. Cada consulta se suma al      -->
+    <!-- gasto del mes del paquete del negocio. Con un admin-api viejo  -->
+    <!-- (404/405) el bloque no se muestra.                             -->
+    <!-- ============================================================ -->
+    <div v-if="serper_precio" class="card mt-4">
+      <div class="card-header bg-white">
+        <strong>Búsquedas en internet (Serper)</strong>
+      </div>
+      <div class="card-body">
+        <div class="row g-3 align-items-end">
+          <div class="col-12 col-sm-6 col-md-4">
+            <label for="serper-precio-input" class="form-label small mb-1 fw-semibold">Costo por consulta (USD)</label>
+            <input
+              id="serper-precio-input"
+              v-model="serper_precio_input"
+              type="number"
+              step="0.0001"
+              min="0"
+              max="1"
+              inputmode="decimal"
+              class="form-control"
+              :class="{ 'is-invalid': serper_precio_error }"
+              :disabled="serper_guardando"
+              @keyup.enter="guardar_serper_precio"
+            />
+            <div v-if="serper_precio_error" class="invalid-feedback d-block">{{ serper_precio_error }}</div>
+          </div>
+          <div class="col-12 col-sm-6 col-md-auto d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="serper_guardando"
+              @click="guardar_serper_precio"
+            >
+              <span v-if="serper_guardando" class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true" />
+              Guardar
+            </button>
+            <button
+              v-if="!serper_precio.es_por_defecto"
+              type="button"
+              class="btn btn-outline-secondary"
+              :disabled="serper_guardando"
+              @click="restaurar_serper_precio"
+            >
+              Volver al valor por defecto
+            </button>
+          </div>
+        </div>
+        <p class="text-muted small mb-0 mt-2">
+          Por defecto US$ 0,001 (US$ 1 cada 1.000). Cada consulta se suma al gasto del mes del paquete
+          del negocio.
+        </p>
+      </div>
+    </div>
+
     <AiImagePlansConfig />
   </div>
 </template>
@@ -249,6 +307,7 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import AiImagePlansConfig from './AiImagePlansConfig.vue'
+import { costo_por_consulta_valido } from '@/components/client/tokens/serper_del_mes'
 
 /**
  * Configuración de paquetes de IA (planes de suscripción) del admin.
@@ -304,6 +363,22 @@ export default {
       /** id del paquete cuyo estado activo se está alternando (null = ninguno). */
       cambiando_estado_id: null,
 
+      /**
+       * Precio por consulta de Serper tal como lo devuelve GET settings/serper-precio:
+       * { usd_por_consulta, por_defecto, es_por_defecto }. null = admin-api viejo (404/405) o todavía
+       * sin cargar: el bloque no se muestra.
+       */
+      serper_precio: null,
+
+      /** Texto del input del costo por consulta. */
+      serper_precio_input: '',
+
+      /** Mensaje de validación bajo el input (vacío = sin error). */
+      serper_precio_error: '',
+
+      /** true mientras se guarda el costo por consulta. */
+      serper_guardando: false,
+
       /** Campos del formulario de alta/edición. Los topes van como texto: '' = sin tope. */
       form: {
         nombre: '',
@@ -339,9 +414,88 @@ export default {
 
   mounted() {
     this.cargar()
+    this.cargar_serper_precio()
   },
 
   methods: {
+    /**
+     * Trae el costo por consulta de Serper (GET settings/serper-precio). Un 404/405 (admin-api viejo)
+     * o cualquier otro error deja `serper_precio` en null y el bloque oculto: no es un error de la pantalla.
+     * @returns {void}
+     */
+    cargar_serper_precio() {
+      const self = this
+      api
+        .get('/settings/serper-precio', { silent_error: true })
+        .then(function (res) {
+          self.aplicar_serper_precio(res.data)
+        })
+        .catch(function () {
+          self.serper_precio = null
+        })
+    },
+
+    /**
+     * Toma la respuesta del contrato `{usd_por_consulta, por_defecto, es_por_defecto}` y carga el input.
+     * Una respuesta sin `usd_por_consulta` numérico se trata como "no soportado" (bloque oculto).
+     * @param {Object|null} cuerpo
+     * @returns {void}
+     */
+    aplicar_serper_precio(cuerpo) {
+      if (!cuerpo || cuerpo.usd_por_consulta === undefined || cuerpo.usd_por_consulta === null) {
+        this.serper_precio = null
+        return
+      }
+      this.serper_precio = cuerpo
+      this.serper_precio_input = String(cuerpo.usd_por_consulta)
+      this.serper_precio_error = ''
+    },
+
+    /**
+     * Valida el input (0 a 1) y guarda el costo por consulta con PUT settings/serper-precio.
+     * @returns {void}
+     */
+    guardar_serper_precio() {
+      if (!costo_por_consulta_valido(this.serper_precio_input)) {
+        this.serper_precio_error = 'Cargá un número entre 0 y 1 (por ejemplo 0,001).'
+        return
+      }
+      this.enviar_serper_precio(Number(this.serper_precio_input), 'Costo por consulta guardado.')
+    },
+
+    /**
+     * Vuelve al valor por defecto: PUT con `usd_por_consulta: null`.
+     * @returns {void}
+     */
+    restaurar_serper_precio() {
+      this.enviar_serper_precio(null, 'Costo por consulta restaurado al valor por defecto.')
+    },
+
+    /**
+     * PUT settings/serper-precio con el valor dado y recarga el bloque con lo que devuelve el servidor.
+     * @param {number|null} valor null = volver al valor por defecto.
+     * @param {string} mensaje Texto del aviso de éxito.
+     * @returns {void}
+     */
+    enviar_serper_precio(valor, mensaje) {
+      const self = this
+      self.serper_guardando = true
+      self.serper_precio_error = ''
+      api
+        .put('/settings/serper-precio', { usd_por_consulta: valor }, { silent_error: true })
+        .then(function (res) {
+          self.serper_guardando = false
+          self.aplicar_serper_precio(res.data)
+          window.dispatchEvent(new CustomEvent('admin-spa-toast', {
+            detail: { message: mensaje, variant: 'success' },
+          }))
+        })
+        .catch(function (error) {
+          self.serper_guardando = false
+          self.serper_precio_error = resolve_error_message(error)
+        })
+    },
+
     /**
      * Trae la lista de paquetes (GET /ai-plan), tolerando varias formas de envoltura de la
      * respuesta (array plano, {data}, {ai_plans}, {planes}).

@@ -97,11 +97,25 @@
                 Del {{ dia_corto(gasto_del_mes.desde) }} al {{ dia_corto(gasto_del_mes.hasta) }}, según la última
                 recolección. El sistema del cliente corta con su propia cuenta, al momento.
               </p>
+              <p v-if="renglon_serper_del_mes" class="tokens-tabla__nota mb-0 mt-1">
+                El gasto incluye {{ usd_serper_visible(renglon_serper_del_mes.costo_usd) }} de búsquedas en internet.
+              </p>
               <p v-if="gasto_modelos_sin_precio_texto" class="tokens-tabla__nota mb-0 mt-1">
                 No incluye {{ gasto_modelos_sin_precio_texto }}: sin precio cargado. El sistema del cliente los
                 cuenta a la tarifa más cara, así que allá el gasto puede dar más alto.
               </p>
             </div>
+
+            <!-- Búsquedas en internet (Serper) del mes: misión serper-cobro-por-negocio. Se muestra con o sin  -->
+            <!-- tope siempre que admin-api mande `gasto_del_mes.serper`; con un admin-api viejo no aparece.    -->
+            <p v-if="renglon_serper_del_mes" class="tokens-serper-mes mt-3 mb-0">
+              <span class="tokens-gasto__rotulo">Búsquedas en internet este mes:</span>
+              <span class="tokens-gasto__valor">
+                {{ numero(renglon_serper_del_mes.consultas) }}
+                {{ renglon_serper_del_mes.consultas === 1 ? 'consulta' : 'consultas' }}
+                · {{ usd_serper_visible(renglon_serper_del_mes.costo_usd) }}
+              </span>
+            </p>
 
             <div class="mt-3">
               <p class="mb-1 small text-muted">{{ plan_sync_texto }}</p>
@@ -601,6 +615,7 @@ import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor, nombre_pensamiento } from '@/utils/ia'
 import ImagePlanCard from './ImagePlanCard.vue'
 import { etiqueta_de_rol } from './tokens/rol_de_persona'
+import { renglon_serper, usd_serper_visible } from './tokens/serper_del_mes'
 import { nombre_de_proceso, resumen_de_embeddings } from './tokens/procesos_ia'
 
 /**
@@ -843,6 +858,14 @@ export default {
      */
     muestra_gasto_del_mes() {
       return this.tope_gasto_elegido > 0 && this.gasto_del_mes !== null
+    },
+    /**
+     * Renglón de búsquedas en internet (Serper) del mes: {consultas, costo_usd}, o null si admin-api
+     * todavía no manda `gasto_del_mes.serper` (versión vieja). No depende de que haya tope.
+     * @returns {{consultas: number, costo_usd: number}|null}
+     */
+    renglon_serper_del_mes() {
+      return renglon_serper(this.gasto_del_mes)
     },
     /**
      * Qué parte del tope se gastó, en porcentaje entero y sin techo: 112 % es un dato que se tiene que
@@ -1336,6 +1359,14 @@ export default {
       return Number(valor || 0).toLocaleString('es-AR')
     },
     /**
+     * Dólares de Serper con hasta cuatro decimales (US$ 0,011), usado en el renglón de búsquedas.
+     * @param {number|null} valor
+     * @returns {string}
+     */
+    usd_serper_visible(valor) {
+      return usd_serper_visible(valor)
+    },
+    /**
      * Costo en dólares, listo para mostrar.
      *
      * 🔴 `null` NO se muestra como cero: se muestra como un guion. Cero significa "no costó nada"
@@ -1749,6 +1780,14 @@ export default {
 .tokens-gasto__valor {
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.tokens-serper-mes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  row-gap: 0.1rem;
 }
 
 .tokens-gasto__barra {
