@@ -30,14 +30,18 @@
           type="text"
           inputmode="decimal"
           autocomplete="off"
-          placeholder="Ej. 1200.50"
+          placeholder="Ej. 1200,50"
           class="form-control form-control-sm"
-          :class="{ 'is-invalid': mostrar_errores && validacion.errores.cotizacion }"
-          :aria-invalid="mostrar_errores && validacion.errores.cotizacion ? 'true' : 'false'"
+          :class="{ 'is-invalid': error_cotizacion }"
+          :aria-invalid="error_cotizacion ? 'true' : 'false'"
           :aria-describedby="'factura-cuota-cotizacion-ayuda-' + cuota.id"
         />
-        <div :id="'factura-cuota-cotizacion-ayuda-' + cuota.id" class="form-text small">
-          {{ mostrar_errores && validacion.errores.cotizacion ? validacion.errores.cotizacion : 'Hasta cuatro decimales.' }}
+        <div
+          :id="'factura-cuota-cotizacion-ayuda-' + cuota.id"
+          class="form-text small"
+          :class="{ 'text-danger': error_cotizacion }"
+        >
+          {{ error_cotizacion || 'Sin punto de miles (1200,50) o con coma decimal (1.200,50). Hasta cuatro decimales.' }}
         </div>
       </div>
     </div>
@@ -46,9 +50,12 @@
     <p class="small mb-0 mt-2" aria-live="polite">
       Total a facturar:
       <strong v-if="validacion.total_pesos !== null">{{ format_monto_con_moneda(validacion.total_pesos, 'ARS') }}</strong>
-      <span v-else class="text-muted">cargá la cotización para ver el total en pesos</span>
+      <span v-else class="text-muted">
+        {{ error_cotizacion ? 'corregí la cotización para ver el total en pesos' : 'cargá la cotización para ver el total en pesos' }}
+      </span>
+      <!-- La tasa como se interpretó, en formato es-AR (nunca el texto crudo): «× 1.200,5». -->
       <span v-if="!en_pesos && validacion.total_pesos !== null" class="text-muted">
-        ({{ format_monto_con_moneda(importe, cuota.moneda) }} × {{ form.cotizacion }})
+        ({{ format_monto_con_moneda(importe, cuota.moneda) }} × {{ cotizacion_interpretada.texto }})
       </span>
     </p>
     <p v-if="mostrar_errores && otros_errores" class="text-danger small mb-0 mt-1" role="alert">{{ otros_errores }}</p>
@@ -70,6 +77,7 @@ import {
   armar_payload_de_factura,
   descripcion_inicial,
   importe_a_facturar,
+  interpretar_cotizacion,
   validar_formulario,
 } from '@/components/cobranzas/facturacion_cuota'
 
@@ -132,6 +140,25 @@ export default {
      */
     validacion() {
       return validar_formulario(this.cuota, this.form)
+    },
+    /**
+     * Cotización tal como se interpretó, con su texto en formato es-AR para mostrar junto al total.
+     * @returns {{numero: number|null, texto: string, error: string|null}}
+     */
+    cotizacion_interpretada() {
+      return interpretar_cotizacion(this.form.cotizacion)
+    },
+    /**
+     * Error de la cotización a mostrar: después del primer intento de confirmar o, si ya hay algo
+     * escrito, en vivo (así «1.200» avisa la ambigüedad antes de confirmar).
+     * @returns {string}
+     */
+    error_cotizacion() {
+      if (this.en_pesos) {
+        return ''
+      }
+      const escrita = String(this.form.cotizacion || '').trim() !== ''
+      return (this.mostrar_errores || escrita) && this.validacion.errores.cotizacion ? this.validacion.errores.cotizacion : ''
     },
     /**
      * Caracteres de la descripción tal como se mandará (sin espacios de los bordes).

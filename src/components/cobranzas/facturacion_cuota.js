@@ -48,6 +48,110 @@ function leer_decimal(valor, decimales_maximos) {
 }
 
 /**
+ * Lee la cotización que escribe el operador y resuelve la ambigüedad del punto de miles.
+ *
+ * En el admin la plata se muestra con punto de miles («USD 1.200»), así que «1.200» es, para un
+ * operador rioplatense, mil doscientos; leído como decimal sería 1,2 y la Factura C saldría mil
+ * veces menor (ARCA la autoriza y no se puede borrar). Reglas, sobre el texto sin espacios:
+ * - Grupos de tres dígitos separados por punto y sin coma («1.200», «12.345.678»): ambiguo, se
+ *   rechaza pidiendo escribirla sin punto de miles o con coma decimal.
+ * - Punto de miles con coma decimal («1.200,50»): los puntos se descartan.
+ * - Un solo separador, coma o punto («1200,5», «1200.5», «1.2»): es el decimal.
+ * Un número de JavaScript no es ambiguo (1.234 es 1,234) y se lee como decimal.
+ *
+ * @param {*} valor texto del campo o número
+ * @returns {{decimal: {entero: bigint, escala: number}|null, error: string|null}}
+ *   el decimal exacto positivo con hasta cuatro decimales, o null y el mensaje para el operador
+ */
+function leer_cotizacion(valor) {
+  // Mensaje genérico: vacío, cero, negativo, texto ilegible o separadores mezclados.
+  const error_generico = 'Cargá una cotización positiva, por ejemplo 1200,50.'
+  if (typeof valor === 'number') {
+    const decimal = Number.isFinite(valor) ? leer_decimal(valor, null) : null
+    return validar_tasa(decimal, error_generico)
+  }
+  if (typeof valor !== 'string') {
+    return { decimal: null, error: error_generico }
+  }
+  // Texto sin los espacios de los bordes, tal como lo escribió el operador.
+  const texto = valor.trim()
+  if (/^\d{1,3}(\.\d{3})+$/.test(texto)) {
+    // Sólo puntos en posición de miles: puede ser 1,2 o mil doscientos. No se adivina.
+    const sin_puntos = texto.replace(/\./g, '')
+    return {
+      decimal: null,
+      error:
+        '«' + texto + '» es ambiguo: no se sabe si el punto es de miles o decimal. Escribila sin punto de miles (' +
+        sin_puntos + ') o con coma decimal (' + texto + ',00).',
+    }
+  }
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(texto)) {
+    // Punto de miles y coma decimal: sin ambigüedad.
+    return validar_tasa(leer_decimal(texto.replace(/\./g, ''), null), error_generico)
+  }
+  // Un único separador decimal, coma o punto (leer_decimal rechaza separadores mezclados).
+  return validar_tasa(/^\d+([.,]\d+)?$/.test(texto) ? leer_decimal(texto, null) : null, error_generico)
+}
+
+/**
+ * Exige que la cotización leída sea positiva y tenga hasta cuatro decimales.
+ *
+ * @param {{entero: bigint, escala: number}|null} decimal
+ * @param {string} error_generico mensaje si no es un número positivo
+ * @returns {{decimal: {entero: bigint, escala: number}|null, error: string|null}}
+ */
+function validar_tasa(decimal, error_generico) {
+  if (!decimal || decimal.entero <= 0n) {
+    return { decimal: null, error: error_generico }
+  }
+  if (decimal.escala > COTIZACION_DECIMALES) {
+    return { decimal: null, error: 'La cotización admite hasta cuatro decimales.' }
+  }
+  return { decimal: decimal, error: null }
+}
+
+/**
+ * Escribe un decimal exacto en formato es-AR (punto de miles, coma decimal) conservando los
+ * decimales tal como se cargaron: `{entero: 120050n, escala: 2}` → `1.200,50`.
+ *
+ * @param {{entero: bigint, escala: number}} decimal
+ * @returns {string}
+ */
+function formatear_decimal(decimal) {
+  // Dígitos con ceros a la izquierda suficientes para que haya al menos un dígito entero.
+  const digitos = decimal.entero.toString().padStart(decimal.escala + 1, '0')
+  const parte_entera = digitos.slice(0, digitos.length - decimal.escala).replace(/\B(?=(\d{3})+$)/g, '.')
+  return decimal.escala > 0 ? parte_entera + ',' + digitos.slice(digitos.length - decimal.escala) : parte_entera
+}
+
+/**
+ * Número de JavaScript de un decimal exacto (para el payload, que lleva la cotización como número).
+ *
+ * @param {{entero: bigint, escala: number}} decimal
+ * @returns {number}
+ */
+function a_numero(decimal) {
+  const digitos = decimal.entero.toString().padStart(decimal.escala + 1, '0')
+  return Number(digitos.slice(0, digitos.length - decimal.escala) + '.' + (digitos.slice(digitos.length - decimal.escala) || '0'))
+}
+
+/**
+ * Cotización interpretada, para mostrarla junto al total y validar el formulario.
+ *
+ * @param {*} valor texto del campo o número
+ * @returns {{numero: number|null, texto: string, error: string|null}}
+ *   `numero` la tasa (null si no se puede usar), `texto` la misma tasa en formato es-AR ('' si no
+ *   hay) y `error` el mensaje para el operador (null si es válida)
+ */
+export function interpretar_cotizacion(valor) {
+  const leida = leer_cotizacion(valor)
+  if (!leida.decimal) {
+    return { numero: null, texto: '', error: leida.error }
+  }
+  return { numero: a_numero(leida.decimal), texto: formatear_decimal(leida.decimal), error: null }
+}
+
+/**
  * Redondea un decimal exacto a centavos, half-up (el medio centavo sube), y lo devuelve como
  * número de JavaScript con dos decimales como máximo.
  *
@@ -110,13 +214,14 @@ export function importe_a_facturar(cuota) {
  * en decimal exacto.
  *
  * @param {number|string} importe importe positivo en la moneda de la cuota
- * @param {number|string} cotizacion número positivo con hasta cuatro decimales
+ * @param {number|string} cotizacion número positivo con hasta cuatro decimales, leído con las reglas
+ *   de `leer_cotizacion` («1.200» es ambiguo y no da total)
  * @returns {number|null} null si el importe o la cotización no son válidos (nunca NaN ni 0)
  */
 export function convertir_a_pesos(importe, cotizacion) {
   const monto = leer_decimal(importe, null)
-  const tasa = leer_decimal(cotizacion, COTIZACION_DECIMALES)
-  if (!monto || !tasa || monto.entero <= 0n || tasa.entero <= 0n) {
+  const tasa = leer_cotizacion(cotizacion).decimal
+  if (!monto || !tasa || monto.entero <= 0n) {
     return null
   }
   const total = a_centavos({ entero: monto.entero * tasa.entero, escala: monto.escala + tasa.escala })
@@ -209,9 +314,11 @@ export function validar_formulario(cuota, formulario) {
   } else if (cuota && es_en_pesos(cuota)) {
     total_pesos = importe
   } else {
-    total_pesos = convertir_a_pesos(importe, datos.cotizacion)
+    // El mensaje sale de la lectura de la cotización (ambigüedad de miles, decimales, formato).
+    const error_cotizacion = leer_cotizacion(datos.cotizacion).error
+    total_pesos = error_cotizacion ? null : convertir_a_pesos(importe, datos.cotizacion)
     if (total_pesos === null) {
-      errores.cotizacion = 'Cargá una cotización positiva, con hasta cuatro decimales.'
+      errores.cotizacion = error_cotizacion || 'Cargá una cotización positiva, por ejemplo 1200,50.'
     }
   }
   if (String(datos.descripcion || '').trim().length > DESCRIPCION_MAXIMA) {
@@ -238,9 +345,10 @@ export function armar_payload_de_factura(cuota, formulario) {
     payload.descripcion = descripcion
   }
   if (!es_en_pesos(cuota)) {
-    // Sólo una cotización legible viaja; el texto ya validado se convierte tal cual a número.
-    if (leer_decimal(datos.cotizacion, COTIZACION_DECIMALES)) {
-      payload.cotizacion = Number(String(datos.cotizacion).trim().replace(',', '.'))
+    // Sólo una cotización sin ambigüedad viaja, como número («1.200,50» → 1200.5; «1.200» no viaja).
+    const cotizacion = interpretar_cotizacion(datos.cotizacion).numero
+    if (cotizacion !== null) {
+      payload.cotizacion = cotizacion
     }
   }
   return payload
