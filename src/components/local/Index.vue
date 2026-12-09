@@ -118,6 +118,16 @@
               <div class="ell-bandeja__acciones">
                 <span class="ell-bandeja__hace">{{ item.hace }}</span>
                 <router-link v-if="item.ruta" :to="item.ruta" class="ell-bandeja__ver">Ver conversación</router-link>
+                <button
+                  v-if="item.mission_id"
+                  type="button"
+                  class="ell-bandeja__ver ell-bandeja__detalle"
+                  :aria-label="'Ver detalle de la misión: ' + item.titulo"
+                  @click="abrir_detalle(item)"
+                >
+                  <i class="bi bi-card-text" aria-hidden="true" />
+                  Ver detalle
+                </button>
               </div>
               <span v-if="item.detalle_inicio" class="ell-bandeja__estado" role="status">{{ item.detalle_inicio }}</span>
               <span v-if="item.error_inicio" class="ell-bandeja__error" role="alert">{{ item.error_inicio }}</span>
@@ -149,6 +159,16 @@
         @respondida="cargar"
       />
 
+      <!-- Detalle de una misión de la bandeja: pedido del cliente y prompt editable. -->
+      <detalle-mision
+        v-if="detalle_mision_id"
+        ref="detalle_mision"
+        :key="'ell-dm-' + detalle_mision_id"
+        :mission_id="detalle_mision_id"
+        @cerrar="cerrar_detalle"
+        @guardado="cargar"
+      />
+
       <nav v-if="vertical" ref="camaras" class="ell-camaras" aria-label="Cámara">
         <button
           v-for="cam in camaras"
@@ -170,6 +190,7 @@ import api from '@/utils/axios'
 import ElLocalEscena from './Escena.vue'
 import PanelOpenclaw from './PanelOpenclaw.vue'
 import PanelMisiones from './PanelMisiones.vue'
+import DetalleMision from './DetalleMision.vue'
 import { ESTADOS_GATEWAY, NIVELES_RECURSOS, completar_oficina, filtrar_misiones, nivel_recursos, texto_recorte, texto_recursos } from '@/utils/local_oficina'
 
 /** Cada cuánto se vuelve a pedir la escena (Lucas: «cada ~1 minuto, no segundo a segundo»). */
@@ -216,7 +237,7 @@ const GEIST_HREF = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;
 
 export default {
   name: 'ElLocalIndex',
-  components: { ElLocalEscena, PanelOpenclaw, PanelMisiones },
+  components: { ElLocalEscena, PanelOpenclaw, PanelMisiones, DetalleMision },
   data() {
     return {
       /** Último JSON bueno de GET /local/escena (congelado: no hace falta que sea reactivo por dentro). */
@@ -250,6 +271,8 @@ export default {
       /** Pedido de enfocar una misión o la fila de espera en el panel de misiones (`vez` lo repite). */
       enfoque: null,
       solicitudes_inicio: {},
+      /** Id (support_codex_missions.id) de la misión cuyo detalle está abierto; null = cerrado. */
+      detalle_mision_id: null,
     }
   },
   computed: {
@@ -392,6 +415,7 @@ export default {
           id: b.id,
           titulo: b.titulo || 'Sin título',
           ticket_id: ticket_id,
+          mission_id: Number.isSafeInteger(b.mission_id) && b.mission_id > 0 ? b.mission_id : null,
           mission_sha256: b.mission_sha256 || null,
           estado_inicio: estado_inicio,
           detalle_inicio: ticket_id ? ESTADOS_DE_INICIO[estado_inicio] : 'Inicio desde El local todavía no disponible.',
@@ -550,6 +574,35 @@ export default {
       })
       this.solicitudes_inicio = vigentes
       this.estado = Object.freeze({ ...data, resumen, bandeja })
+    },
+    /**
+     * Abre el panel de detalle de una misión de la bandeja (pedido del cliente y prompt editable).
+     *
+     * @param {Object} item Item de la bandeja con `mission_id`.
+     */
+    abrir_detalle(item) {
+      // Cambiar de misión re-monta el panel: si hay texto sin guardar se pide confirmación antes.
+      if (item.mission_id !== this.detalle_mision_id && !this.cerrar_detalle(false)) {
+        return
+      }
+      this.panel = null
+      this.detalle_mision_id = item.mission_id
+    },
+    /**
+     * Cierra el detalle de misión salvo que haya cambios sin guardar y el usuario cancele el descarte.
+     *
+     * @param {boolean} [cerrar=true] false para sólo pedir la confirmación sin cerrar (el llamador sigue con otra misión).
+     * @returns {boolean} true si se puede seguir; false si el usuario canceló y el panel queda como estaba.
+     */
+    cerrar_detalle(cerrar = true) {
+      const panel = this.$refs.detalle_mision
+      if (panel && typeof panel.confirmar_descarte === 'function' && !panel.confirmar_descarte()) {
+        return false
+      }
+      if (cerrar) {
+        this.detalle_mision_id = null
+      }
+      return true
     },
     iniciar_mision(item) {
       const actual = this.solicitudes_inicio[item.id]
@@ -842,6 +895,9 @@ export default {
      * @param {('openclaw'|'misiones')} nombre
      */
     on_abrir_panel(nombre) {
+      if (!this.cerrar_detalle()) {
+        return
+      }
       this.panel = this.panel === nombre ? null : nombre
       if (this.panel) {
         this.mostrar_bandeja = false
@@ -859,12 +915,15 @@ export default {
       this.panel = 'misiones'
       this.enfoque = { id: 'espera', vez: Date.now() }
     },
-    /** Escape cierra el panel de las oficinas o la bandeja abiertos. */
+    /** Escape cierra primero el detalle de misión, luego el panel de las oficinas o la bandeja abiertos. */
     on_tecla_global(ev) {
       if (ev.key !== 'Escape') {
         return
       }
-      if (this.panel) {
+      if (this.detalle_mision_id) {
+        // Si hay cambios sin guardar pide confirmación; al cancelar el detalle sigue abierto.
+        this.cerrar_detalle()
+      } else if (this.panel) {
         this.panel = null
       } else if (this.mostrar_bandeja) {
         this.mostrar_bandeja = false
@@ -1182,6 +1241,11 @@ export default {
   border-radius: 6px;
   color: #e5edf8;
   text-decoration: none;
+}
+.ell-bandeja__detalle {
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
 }
 .ell-bandeja__ver:hover {
   background: #304156;
