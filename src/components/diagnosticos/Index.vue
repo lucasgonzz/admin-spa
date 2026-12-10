@@ -40,7 +40,7 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import { armar_parametros } from '@/utils/diagnosticos'
+import { armar_parametros, mensaje_de_error_del_listado } from '@/utils/diagnosticos'
 import ResumenDeDiagnosticos from './ResumenDeDiagnosticos.vue'
 import FiltrosDeDiagnosticos from './FiltrosDeDiagnosticos.vue'
 import ListaDeDiagnosticos from './ListaDeDiagnosticos.vue'
@@ -118,7 +118,8 @@ export default {
           if (numero !== self.numero_de_pedido) {
             return
           }
-          self.error = resolve_error_message(falla)
+          // Un 422 trae el motivo en «errores» (p. ej. Hasta anterior a Desde): se muestra ese; si no, el mensaje común.
+          self.error = mensaje_de_error_del_listado(falla) || resolve_error_message(falla)
           self.cargando = false
         })
     },

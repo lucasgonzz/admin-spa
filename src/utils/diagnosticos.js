@@ -117,3 +117,35 @@ export function tarjetas_del_resumen(resumen) {
     return { clave: definicion.clave, texto: definicion.texto, cantidad: Number.isFinite(cantidad) ? cantidad : 0 }
   })
 }
+
+/**
+ * Extrae el motivo legible de una respuesta 422 del listado (`{errores: {campo: [mensaje]}}`).
+ * `resolve_error_message` de utils/axios.js sólo lee `errors`/`message`, por eso este caso se resuelve acá.
+ *
+ * @param {Object} falla Error de axios (o cualquier cosa lanzada por el pedido).
+ * @returns {string|null} Primer mensaje de `errores`, o null si no es un 422 con errores legibles.
+ */
+export function mensaje_de_error_del_listado(falla) {
+  /** Respuesta HTTP del error, si la hubo. */
+  const respuesta = falla && falla.response
+  if (!respuesta || respuesta.status !== 422 || !respuesta.data || !respuesta.data.errores) {
+    return null
+  }
+  /** Mapa campo → mensaje(s). */
+  const errores = respuesta.data.errores
+  if (typeof errores !== 'object') {
+    return null
+  }
+  /** Claves en el orden en que las mandó el servidor. */
+  const campos = Object.keys(errores)
+  for (let i = 0; i < campos.length; i++) {
+    /** Valor del campo: un string o una lista de strings. */
+    const valor = errores[campos[i]]
+    /** Primer texto no vacío de ese campo. */
+    const texto = Array.isArray(valor) ? valor.find(function (item) { return typeof item === 'string' && item !== '' }) : valor
+    if (typeof texto === 'string' && texto !== '') {
+      return texto
+    }
+  }
+  return null
+}
