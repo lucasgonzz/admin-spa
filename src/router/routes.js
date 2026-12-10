@@ -65,6 +65,19 @@ const routes_def = [
   },
   {
     /**
+     * Diagnósticos web (misión diagnosticos-admin, 10/12/2026): todos los que completaron el formulario de
+     * comerciocity.com/diagnostico (sean o no calificados) con sus respuestas, para contactar a los
+     * calificados por WhatsApp. Va pegado a Leads en el menú (ver MENU_LAYOUT de nav.js). El perfil
+     * «Sólo Leads» no la ve: no figura en solo_leads.js y la API le responde 403.
+     */
+    path: '/diagnosticos',
+    name: 'diagnosticos',
+    text: 'Diagnósticos',
+    component: () => import('@/views/Diagnosticos.vue'),
+    meta: { requiresAuth: true, nav: true, icon: 'clipboard-check', title: 'Diagnósticos web' },
+  },
+  {
+    /**
      * Pipelines (CRM) — misión pipelines-crm, 27/9/2026. Campañas configurables (la primera:
      * ofrecer los agentes a los clientes activos) con etapas, campos por etapa, historial y
      * próxima acción, sobre clientes y leads. Va pegado a Leads porque es el mismo trabajo
