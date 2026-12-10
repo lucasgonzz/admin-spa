@@ -98,8 +98,7 @@ export default {
       const numero = ++this.numero_de_pedido
       this.cargando = true
       this.error = ''
-      api
-        .get('cuestionarios', { params: armar_parametros(this.filtros, this.pagina) })
+      api.get('cuestionarios', { params: armar_parametros(this.filtros, this.pagina) })
         .then(function (respuesta) {
           if (numero !== self.numero_de_pedido) {
             return
