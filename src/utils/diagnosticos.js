@@ -1,0 +1,119 @@
+/**
+ * Funciones puras del módulo «Diagnósticos» del admin (misión diagnosticos-admin, 10/12/2026): la lista de
+ * todos los que completaron el formulario de comerciocity.com/diagnostico, sean o no calificados.
+ * Viven acá, sin Vue, para poder testearlas con `node --test` (ver tests/diagnosticos/diagnosticos.test.mjs).
+ * Los datos vienen de `GET cuestionarios` (admin-api, `LeadCuestionarioController::listado`).
+ */
+
+/** Cantidad de registros por página que se pide al servidor (el máximo que acepta es 100). */
+export const REGISTROS_POR_PAGINA = 25
+
+/** Mínimo de dígitos para considerar que un teléfono sirve para armar el enlace de WhatsApp. */
+const MINIMO_DE_DIGITOS_DE_WHATSAPP = 10
+
+/**
+ * Arma los parámetros del pedido al listado, sin claves vacías: lo que no se filtra no se manda.
+ *
+ * @param {Object} filtros Estado de los filtros: `resultado`, `desde`, `hasta`, `q`, `con_reunion` (bool), `incluir_ensayos` (bool).
+ * @param {number} pagina  Número de página (1 en adelante).
+ * @returns {Object} Parámetros del query string: `page`, `per_page` y, sólo si tienen valor, el resto.
+ */
+export function armar_parametros(filtros, pagina) {
+  /** Filtros recibidos (o vacío si no vino nada). */
+  const origen = filtros || {}
+  /** Parámetros que siempre van: la página y el tamaño de página. */
+  const parametros = { page: pagina, per_page: REGISTROS_POR_PAGINA }
+
+  if (origen.resultado) {
+    parametros.resultado = origen.resultado
+  }
+  if (origen.desde) {
+    parametros.desde = origen.desde
+  }
+  if (origen.hasta) {
+    parametros.hasta = origen.hasta
+  }
+  /** Texto de búsqueda sin espacios en los bordes. */
+  const texto = typeof origen.q === 'string' ? origen.q.trim() : ''
+  if (texto !== '') {
+    parametros.q = texto
+  }
+  if (origen.con_reunion) {
+    parametros.con_reunion = 1
+  }
+  if (origen.incluir_ensayos) {
+    parametros.incluir_ensayos = 1
+  }
+
+  return parametros
+}
+
+/**
+ * Enlace para abrir el chat de WhatsApp con el contacto, sin texto prearmado (lo escribe Lucas).
+ *
+ * @param {string|null|undefined} telefono Teléfono normalizado (`+5493444622139`) o cualquier texto con dígitos.
+ * @returns {string} `https://wa.me/<dígitos>`, o '' si no hay al menos 10 dígitos.
+ */
+export function enlace_de_whatsapp(telefono) {
+  /** Sólo los dígitos del teléfono (wa.me no lleva `+`, espacios ni guiones). */
+  const digitos = String(telefono === null || telefono === undefined ? '' : telefono).replace(/\D/g, '')
+  if (digitos.length < MINIMO_DE_DIGITOS_DE_WHATSAPP) {
+    return ''
+  }
+  return 'https://wa.me/' + digitos
+}
+
+/**
+ * Ubicación de la ficha del lead dentro de Leads (la pantalla abre el modal del lead con `?lead_id=N`).
+ *
+ * @param {{id: number}|null|undefined} lead Bloque `lead` del listado.
+ * @returns {{path: string, query: {lead_id: number}}|null} Ubicación para `router-link`, o null si no hay lead.
+ */
+export function ruta_de_la_ficha(lead) {
+  if (!lead || lead.id === null || lead.id === undefined) {
+    return null
+  }
+  return { path: '/leads', query: { lead_id: lead.id } }
+}
+
+/**
+ * Resume en una línea en qué anda el lead: su estado y, si tiene tarjeta abierta, la columna del tablero.
+ *
+ * @param {{estado_label: string, etapa: (string|null)}|null|undefined} lead Bloque `lead` del listado.
+ * @returns {string} «Sin lead», «<estado>» o «<estado> · <columna>».
+ */
+export function texto_del_lead(lead) {
+  if (!lead) {
+    return 'Sin lead'
+  }
+  /** Estado legible del lead (si el servidor no lo manda, queda vacío y se muestra sólo la columna). */
+  const estado = lead.estado_label || ''
+  if (lead.etapa) {
+    return estado ? estado + ' · ' + lead.etapa : lead.etapa
+  }
+  return estado
+}
+
+/**
+ * Las cinco tarjetas del resumen, en orden, con su cantidad (0 si el resumen no la trae).
+ *
+ * @param {Object|null|undefined} resumen Bloque `resumen` del listado: `total`, `calificado`, `tibio`, `descalificado`, `con_reunion`.
+ * @returns {Array<{clave: string, texto: string, cantidad: number}>} Tarjetas listas para pintar.
+ */
+export function tarjetas_del_resumen(resumen) {
+  /** Cifras del resumen (vacías si todavía no llegó). */
+  const cifras = resumen || {}
+  /** Claves y textos de las tarjetas, en el orden en que se muestran. */
+  const definiciones = [
+    { clave: 'total', texto: 'Todos' },
+    { clave: 'calificado', texto: 'Calificados' },
+    { clave: 'tibio', texto: 'Tibios' },
+    { clave: 'descalificado', texto: 'Descalificados' },
+    { clave: 'con_reunion', texto: 'Con reunión' },
+  ]
+  return definiciones.map(function (definicion) {
+    /** Cantidad numérica de la tarjeta (0 si falta o no es un número). */
+    const cantidad = Number(cifras[definicion.clave])
+    return { clave: definicion.clave, texto: definicion.texto, cantidad: Number.isFinite(cantidad) ? cantidad : 0 }
+  })
+}
