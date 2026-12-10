@@ -97,6 +97,19 @@ test('tarjetas_del_resumen sin resumen deja todas las cantidades en cero', async
 // CA12 — módulo cableado
 // ---------------------------------------------------------------------------------------------
 
+test('mensaje_de_error_del_listado devuelve el primer motivo de un 422 con errores y null en otro caso', async () => {
+	const { mensaje_de_error_del_listado } = await cargar_util()
+	const con_arrays = { response: { status: 422, data: { errores: { hasta: ['La fecha hasta no puede ser anterior a la fecha desde.', 'otro'] } } } }
+	assert.equal(mensaje_de_error_del_listado(con_arrays), 'La fecha hasta no puede ser anterior a la fecha desde.')
+	const con_strings = { response: { status: 422, data: { errores: { q: 'La búsqueda no es válida.' } } } }
+	assert.equal(mensaje_de_error_del_listado(con_strings), 'La búsqueda no es válida.')
+	assert.equal(mensaje_de_error_del_listado({ response: { status: 500, data: { errores: { q: ['x'] } } } }), null)
+	assert.equal(mensaje_de_error_del_listado({ response: { status: 422, data: { errores: {} } } }), null)
+	assert.equal(mensaje_de_error_del_listado({ response: { status: 422, data: {} } }), null)
+	assert.equal(mensaje_de_error_del_listado(new Error('red')), null)
+	assert.equal(mensaje_de_error_del_listado(null), null)
+})
+
 test('routes.js tiene la ruta /diagnosticos visible en el menú', function () {
 	const fuente = leer('src/router/routes.js')
 	const inicio = fuente.indexOf("name: 'diagnosticos'")
