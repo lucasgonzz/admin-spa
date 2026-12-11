@@ -349,7 +349,7 @@
             :disabled="loading_serper_api_key_default || saving_serper_api_key_default"
           />
           <small class="text-muted d-block">
-            Si queda vacía, cada sistema usa la SERPER_API_KEY de su .env. El valor se aplica solo a los setups nuevos: los clientes ya creados conservan la clave que recibieron.
+            Si queda vacía, cada sistema usa la SERPER_API_KEY de su .env. El valor se aplica a los setups nuevos. Además, cada noche viaja a todos los clientes como respaldo: la usan sólo si no tienen otra clave.
           </small>
         </div>
 

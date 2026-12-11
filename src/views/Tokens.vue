@@ -56,7 +56,7 @@
     <div v-else class="tokens-cuerpo">
       <!-- Las tres cifras del período, para todos los clientes juntos. -->
       <div class="row g-3 mb-4">
-        <div class="col-12 col-md-4">
+        <div class="col-12" :class="serper ? 'col-md-3' : 'col-md-4'">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Costo estimado</p>
@@ -68,7 +68,7 @@
           </div>
         </div>
 
-        <div class="col-6 col-md-4">
+        <div class="col-6" :class="serper ? 'col-md-3' : 'col-md-4'">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Tokens</p>
@@ -78,13 +78,87 @@
           </div>
         </div>
 
-        <div class="col-6 col-md-4">
+        <div class="col-6" :class="serper ? 'col-md-3' : 'col-md-4'">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Llamadas</p>
               <p class="tokens-cifra__valor mb-0">{{ numero(totales.llamadas) }}</p>
               <p class="tokens-cifra__pie mb-0">{{ dias_del_rango.length }} días</p>
             </div>
+          </div>
+        </div>
+
+        <!-- Búsquedas en internet (Serper), misión serper-cobro-por-negocio. Sólo si admin-api manda `serper`;
+             con uno viejo la fila de cifras queda como estaba. El "Costo estimado" de la izquierda NO la incluye. -->
+        <div v-if="serper" class="col-12 col-md-3">
+          <div class="card h-100 border-0 tokens-cifra">
+            <div class="card-body">
+              <p class="tokens-cifra__rotulo mb-1">Búsquedas en internet</p>
+              <p class="tokens-cifra__valor mb-0">{{ usd_serper_visible(serper.costo_usd) }}</p>
+              <p class="tokens-cifra__pie mb-0">{{ numero(serper.consultas) }} consultas</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- Gasto en embeddings de OpenAI, con nombre propio. Ya está     -->
+      <!-- sumado en las tres cifras de arriba: acá sólo se desglosa.   -->
+      <!-- ============================================================ -->
+      <div class="card border-0 tokens-panel mb-4">
+        <div class="card-body">
+          <p class="tokens-panel__titulo mb-3">Embeddings (OpenAI)</p>
+
+          <p v-if="!resumen_embeddings.hay_consumo" class="text-muted small fst-italic mb-0">
+            Sin consumo de embeddings en el período.
+          </p>
+
+          <div v-else>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Total</p>
+                <p class="tokens-proveedor__valor mb-0">{{ costo_visible(resumen_embeddings.costo_usd) }}</p>
+                <!-- En dos renglones: a 360px una línea única se parte por la mitad de un número. -->
+                <p class="tokens-cifra__pie mb-0">
+                  <span class="d-block">{{ numero(resumen_embeddings.tokens) }} tokens</span>
+                  <span class="d-block">{{ numero(resumen_embeddings.llamadas) }} llamadas</span>
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Indexar catálogo</p>
+                <p class="tokens-proveedor__valor mb-0">{{ resumen_embeddings.indexar ? costo_visible(resumen_embeddings.indexar.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.indexar ? numero(resumen_embeddings.indexar.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Búsqueda</p>
+                <p class="tokens-proveedor__valor mb-0">{{ resumen_embeddings.busqueda ? costo_visible(resumen_embeddings.busqueda.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.busqueda ? numero(resumen_embeddings.busqueda.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+            </div>
+
+            <p v-if="resumen_embeddings.otros.length > 0" class="tokens-tabla__nota mb-0 mt-2">
+              Otros:
+              <span v-for="(parte, indice) in resumen_embeddings.otros" :key="parte.proceso">
+                {{ indice > 0 ? ', ' : '' }}{{ parte.nombre }} {{ numero(parte.tokens) }} tokens · {{ costo_visible(parte.costo_usd) }}
+              </span>
+            </p>
+
+            <p
+              v-if="resumen_embeddings.modelos_sin_precio.length > 0 && (resumen_embeddings.costo_parcial || resumen_embeddings.costo_usd === null)"
+              class="tokens-tabla__nota mb-0 mt-2"
+            >
+              No incluye {{ resumen_embeddings.modelos_sin_precio.join(', ') }}: sin precio cargado.
+            </p>
+
+            <p class="tokens-tabla__nota mb-0 mt-2">
+              Indexar catálogo: los vectores de cada artículo para buscarlo por significado.
+              Búsqueda: uno por cada consulta, por ejemplo cada respuesta del agente de WhatsApp.
+              Ya están sumados en el total de arriba.
+            </p>
           </div>
         </div>
       </div>
@@ -184,7 +258,7 @@
                   </thead>
                   <tbody>
                     <tr v-for="fila in por_proceso" :key="fila.proceso">
-                      <td>{{ fila.proceso || '(sin acción)' }}</td>
+                      <td :title="fila.proceso">{{ nombre_de_proceso(fila.proceso) }}</td>
                       <td class="text-end">{{ numero(fila.tokens) }}</td>
                       <td class="text-end">{{ costo_visible(fila.costo_usd) }}</td>
                     </tr>
@@ -192,6 +266,36 @@
                 </table>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Búsquedas en internet por negocio (Serper): quién empujó ese gasto. Sólo si llega `serper`. -->
+      <div v-if="serper" class="card border-0 tokens-panel mb-4">
+        <div class="card-body">
+          <p class="tokens-panel__titulo mb-3">Búsquedas en internet por negocio</p>
+
+          <p v-if="serper_por_cliente.length === 0" class="text-muted small fst-italic mb-0">
+            Ningún negocio hizo búsquedas en este período.
+          </p>
+
+          <div v-else class="table-responsive">
+            <table class="table table-sm align-middle mb-0 tokens-tabla">
+              <thead>
+                <tr>
+                  <th>Negocio</th>
+                  <th class="text-end">Consultas</th>
+                  <th class="text-end">Costo</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="fila in serper_por_cliente" :key="fila.client_id">
+                  <td>{{ fila.nombre || 'Cliente #' + fila.client_id }}</td>
+                  <td class="text-end">{{ numero(fila.consultas) }}</td>
+                  <td class="text-end">{{ usd_serper_visible(fila.costo_usd) }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -337,6 +441,8 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor } from '@/utils/ia'
+import { usd_serper_visible } from '@/components/client/tokens/serper_del_mes'
+import { nombre_de_proceso, resumen_de_embeddings } from '@/components/client/tokens/procesos_ia'
 
 /**
  * Pantalla "Tokens": el consumo de IA de TODOS los clientes juntos.
@@ -402,6 +508,11 @@ export default {
        * `proveedor: null` para los que todavía no informan (versión anterior del sistema).
        */
       clientes_por_proveedor: null,
+      /*
+       * Búsquedas en internet (Serper) del período: { consultas, intentos, costo_usd, usd_por_consulta,
+       * por_cliente }. null = admin-api anterior, que no la manda: no se muestra ni la cifra ni la tabla.
+       */
+      serper: null,
       atajos: [
         { dias: 7, label: '7 días' },
         { dias: 30, label: '30 días' },
@@ -410,6 +521,21 @@ export default {
     }
   },
   computed: {
+    /**
+     * Filas de «Búsquedas en internet por negocio», tal como las manda admin-api (ya ordenadas por costo).
+     * Lista vacía si `serper` no vino o no trae `por_cliente`.
+     * @returns {Array<Object>}
+     */
+    serper_por_cliente() {
+      return this.serper && Array.isArray(this.serper.por_cliente) ? this.serper.por_cliente : []
+    },
+    /**
+     * Resumen del gasto en embeddings de OpenAI, calculado de `por_proceso`.
+     * @returns {Object} ver `resumen_de_embeddings`
+     */
+    resumen_embeddings() {
+      return resumen_de_embeddings(this.por_proceso)
+    },
     /**
      * Días del rango completo, con los que no tuvieron consumo rellenados en cero.
      * @returns {Array<Object>}
@@ -540,6 +666,14 @@ export default {
   },
   methods: {
     /**
+     * Nombre legible de un proceso de IA (cae al slug si es nuevo, '(sin acción)' si viene vacío).
+     * @param {string|null} proceso
+     * @returns {string}
+     */
+    nombre_de_proceso(proceso) {
+      return nombre_de_proceso(proceso)
+    },
+    /**
      * Fija el rango a los últimos N días y recarga.
      * @param {number} dias
      * @returns {void}
@@ -610,6 +744,8 @@ export default {
           self.clientes_por_proveedor = Array.isArray(cuerpo.clientes_por_proveedor)
             ? cuerpo.clientes_por_proveedor
             : null
+          // Serper: sólo un objeto cuenta; cualquier otra cosa (ausente, null) oculta cifra y tabla.
+          self.serper = cuerpo.serper && typeof cuerpo.serper === 'object' ? cuerpo.serper : null
           self.loading = false
           self.cargado_alguna_vez = true
         })
@@ -729,6 +865,14 @@ export default {
      */
     numero(valor) {
       return Number(valor || 0).toLocaleString('es-AR')
+    },
+    /**
+     * Dólares de las búsquedas en internet (Serper), con hasta cuatro decimales: US$ 0,011.
+     * @param {number|null} valor
+     * @returns {string}
+     */
+    usd_serper_visible(valor) {
+      return usd_serper_visible(valor)
     },
     /**
      * Costo en dólares, listo para mostrar.

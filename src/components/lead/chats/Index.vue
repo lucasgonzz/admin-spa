@@ -1,7 +1,11 @@
 <template>
-  <section class="lead-chats" aria-label="Chats de leads">
-    <div class="lead-chats__search">
-      <chat-search v-model="q" @search="on_search" />
+  <section class="lead-chats" :class="{ 'lead-chats--fill': fill_height }" aria-label="Chats de leads">
+    <!-- Toolbar pegajosa como la de la lista de Soporte: buscador + acciones del padre (slot). -->
+    <div class="lead-chats__toolbar d-flex align-items-center gap-2 px-2 py-2 border-bottom">
+      <div class="lead-chats__search">
+        <chat-search v-model="q" @search="on_search" />
+      </div>
+      <slot name="acciones" />
     </div>
 
     <!-- API vieja: el admin-api de producción todavía no tiene GET lead/chats. Se dice y se deja
@@ -89,16 +93,27 @@ import ChatContextMenu from './ChatContextMenu.vue'
  * estado y el de "solo atención" los maneja `Leads.vue`, que es quien tiene las tarjetas y la
  * query de la URL.
  *
+ * Diseño (misión leads-estilo-soporte): copia el de la lista de Soporte. El contenedor scrollea solo
+ * y llena el alto que le da el padre, con la toolbar pegada arriba y las filas a ras, sin borde
+ * redondeado. En teléfono el padre pasa `fill_height=false` y la lista vuelve a crecer con la página.
+ *
+ * Slot `acciones`: botones a la derecha del buscador (Leads.vue pone «Nuevo lead de otro medio»).
+ *
  * Eventos:
- *   open-conversation - clic en una fila: `Leads.vue` abre el sidebar (≥768) o navega (<768).
+ *   open-conversation - clic en una fila: `Leads.vue` abre la conversación a la derecha (≥768) o navega (<768).
  *   open-modal        - clic en el nombre o "Ver perfil": `Leads.vue` abre el modal del lead.
  */
 export default {
   name: 'LeadChatsList',
   components: { ChatSearch, ChatRow, ChatContextMenu },
   props: {
-    /** Id del lead cuya conversación está abierta en el sidebar, para resaltar su fila. */
+    /** Id del lead cuya conversación está abierta a la derecha, para resaltar su fila. */
     active_lead_id: { type: [Number, String], default: null },
+    /**
+     * true (por defecto): la lista llena el alto del padre y scrollea sola (escritorio).
+     * false: crece con su contenido y scrollea la página (teléfono).
+     */
+    fill_height: { type: Boolean, default: true },
   },
   emits: ['open-conversation', 'open-modal'],
   data() {
@@ -306,16 +321,39 @@ export default {
 </script>
 
 <style scoped>
+/* Contenedor de la lista: en escritorio llena el alto del padre y scrollea solo, como
+   `.support-ticket-list` de Soporte. Sin gap ni bordes redondeados: las filas van a ras. */
 .lead-chats {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  background: #fff;
+}
+
+.lead-chats--fill {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* Toolbar pegada arriba mientras se scrollea la lista (sólo cuando la lista scrollea sola). */
+.lead-chats__toolbar {
+  background: #fff;
+}
+
+.lead-chats--fill .lead-chats__toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* El buscador se estira y se achica antes que los botones del slot. */
+.lead-chats__search {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .lead-chats__list {
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.75rem;
-  overflow: hidden;
   background: #fff;
   transition: opacity 0.15s ease;
 }
@@ -337,15 +375,12 @@ export default {
   justify-content: center;
   text-align: center;
   padding: 2.5rem 1rem;
-  border: 1px dashed var(--bs-border-color);
-  border-radius: 0.75rem;
   color: var(--bs-secondary-color);
   background: #fff;
 }
 
 .lead-chats__estado--error {
-  border-style: solid;
-  border-color: rgba(220, 53, 69, 0.35);
+  border-top: 2px solid rgba(220, 53, 69, 0.35);
 }
 
 .lead-chats__estado-icon {
@@ -368,6 +403,6 @@ export default {
 .lead-chats__more {
   display: flex;
   justify-content: center;
-  padding-bottom: 0.5rem;
+  padding: 0.75rem 0;
 }
 </style>

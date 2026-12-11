@@ -63,10 +63,150 @@ export function get_nav_routes(admin) {
     }
     return true
   })
+  const ordenadas = armar_menu(visibles, solo_leads)
   if (!solo_leads) {
-    return visibles
+    return ordenadas
   }
-  return visibles.map(item_de_pipelines_para_el_perfil)
+  return ordenadas.map(item_de_pipelines_para_el_perfil)
+}
+
+/**
+ * Orden y agrupación del menú lateral (misión menu-admin-reorden, 30/11/2026).
+ *
+ * El menú ya no sigue el orden del array de `routes.js`: lo manda esta lista. Cada entrada es:
+ *  - un string: el `name` de una ruta con `meta.nav` que va como ítem suelto (o como grupo, si la
+ *    ruta ya trae `children`, como Pipelines o Cobranzas);
+ *  - un objeto `{ name, text, icon, items }`: un grupo propio del menú (sin pantalla) cuyos hijos
+ *    son rutas existentes. Un ítem de `items` puede ser `[name_de_ruta, 'Texto en el menú']` para
+ *    mostrarse con otro nombre sin tocar la ruta, su URL ni el título de la pantalla.
+ *
+ * Las rutas no cambian de URL: sólo cambia dónde se las muestra. Una ruta con `meta.nav` que no
+ * figure acá se agrega al final para que nunca desaparezca sin querer.
+ *
+ * @type {Array<string|object>}
+ */
+const MENU_LAYOUT = [
+  'inicio',
+  'local',
+  'leads',
+  'diagnosticos',
+  'pipelines',
+  'support',
+  {
+    name: 'nav_versiones',
+    text: 'Versiones',
+    icon: 'box-seam',
+    items: [['versions', 'Sistemas'], ['ecommerce_versions', 'E-commerce']],
+  },
+  'clients',
+  {
+    // Lo que los clientes pagan todos los meses además del sistema: IA, búsquedas y paquetes.
+    name: 'nav_servicios',
+    text: 'Servicios',
+    icon: 'cpu',
+    items: [['tokens', 'Tokens'], ['serper', 'Serper'], ['ai_plans_config', 'Paquetes de IA']],
+  },
+  'cobranzas',
+  'mis_comisiones',
+  'installations',
+  'updates',
+  'demos',
+  'implementations',
+  'env_template',
+  'admin_users',
+  {
+    // Ex «Cuenta»: la pantalla de la cuenta más la configuración y los módulos que salieron del menú.
+    name: 'nav_configuracion',
+    text: 'Configuración',
+    icon: 'gear-wide-connected',
+    items: [
+      ['account', 'Cuenta'],
+      'comerciocity_afip_config',
+      'demo_media_config',
+      'closer-panel',
+      'agente',
+      'centro_recursos',
+      'tasks',
+      'pruebas',
+    ],
+  },
+  'agenda',
+]
+
+/**
+ * Busca, entre las rutas visibles, la definición con ese `name`.
+ *
+ * @param {Array<object>} visibles Rutas ya filtradas por perfil.
+ * @param {string} name Nombre de la ruta.
+ * @returns {object|null}
+ */
+function buscar_visible(visibles, name) {
+  const encontradas = visibles.filter(function (r) {
+    return r.name === name
+  })
+  return encontradas.length ? encontradas[0] : null
+}
+
+/**
+ * Arma el menú final según `MENU_LAYOUT`, sólo con lo que el perfil puede ver.
+ *
+ * Un grupo propio se queda sin hijos si el perfil no ve ninguno (no se muestra) y, si le queda
+ * uno solo (el perfil «Sólo Leads» sólo ve Cuenta), se aplana a un ítem con el nombre del grupo
+ * para no mostrar un desplegable de una sola fila.
+ *
+ * @param {Array<object>} visibles Rutas con `meta.nav` ya filtradas por perfil.
+ * @param {boolean} solo_leads true si el perfil es «Sólo Leads».
+ * @returns {Array<object>}
+ */
+function armar_menu(visibles, solo_leads) {
+  const usadas = {}
+  const menu = []
+
+  MENU_LAYOUT.forEach(function (entrada) {
+    if (typeof entrada === 'string') {
+      const ruta = buscar_visible(visibles, entrada)
+      if (ruta) {
+        usadas[ruta.name] = true
+        menu.push(ruta)
+      }
+      return
+    }
+
+    const hijos = []
+    entrada.items.forEach(function (item) {
+      const name = Array.isArray(item) ? item[0] : item
+      const texto = Array.isArray(item) ? item[1] : null
+      const ruta = buscar_visible(visibles, name)
+      if (!ruta) {
+        return
+      }
+      usadas[name] = true
+      hijos.push(texto ? Object.assign({}, ruta, { text: texto }) : ruta)
+    })
+    if (!hijos.length) {
+      return
+    }
+    if (hijos.length === 1 && solo_leads) {
+      menu.push(Object.assign({}, hijos[0], { text: entrada.text }))
+      return
+    }
+    /* `path` propia del grupo (no es una ruta): sólo sirve de clave y nunca se navega. */
+    menu.push({
+      path: '/menu/' + entrada.name,
+      name: entrada.name,
+      text: entrada.text,
+      meta: { icon: entrada.icon },
+      children: hijos,
+    })
+  })
+
+  /* Red de seguridad: una ruta con meta.nav que nadie ubicó queda al final, no desaparece. */
+  visibles.forEach(function (r) {
+    if (!usadas[r.name] && menu.indexOf(r) === -1) {
+      menu.push(r)
+    }
+  })
+  return menu
 }
 
 /**

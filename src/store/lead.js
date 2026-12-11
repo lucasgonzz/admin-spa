@@ -264,6 +264,9 @@ function fila_cuenta_sin_responder(row) {
  * Ordena las filas de chat con EL MISMO criterio que el servidor, como WhatsApp (22/10/2026):
  * fijados primero (el fijado más reciente arriba) y después por último mensaje descendente. El rojo
  * y el amarillo se pintan pero NO reordenan (hasta el 21/10 los chats con atención flotaban arriba).
+ * Excepción (Lucas, 29/11/2026): el lead ESCALADO (pidió hablar con una persona u otra escalada) va
+ * primero de todo, antes de los fijados; entre escalados manda el último mensaje. Una fila sin la
+ * clave `escalado` (api vieja) cuenta como no escalada.
  *
  * Existe para que un refresco puntual de UNA fila (Pusher, fijar, marcar leído) la acomode donde
  * corresponde en vez de dejarla donde estaba hasta la próxima carga completa. No inventa un orden
@@ -275,6 +278,20 @@ function fila_cuenta_sin_responder(row) {
 function ordenar_chats(rows) {
   const copia = (rows || []).slice()
   copia.sort(function (a, b) {
+    // Escalados primero: la fila escalada pasa por delante de cualquier fijado.
+    const a_esc = a.escalado === true ? 1 : 0
+    const b_esc = b.escalado === true ? 1 : 0
+    if (a_esc !== b_esc) {
+      return b_esc - a_esc
+    }
+    if (a_esc && b_esc) {
+      const a_last_esc = a.last_message_at ? String(a.last_message_at) : ''
+      const b_last_esc = b.last_message_at ? String(b.last_message_at) : ''
+      if (a_last_esc !== b_last_esc) {
+        return b_last_esc.localeCompare(a_last_esc)
+      }
+      return (b.id || 0) - (a.id || 0)
+    }
     const a_pin = a.pinned_at ? 1 : 0
     const b_pin = b.pinned_at ? 1 : 0
     if (a_pin !== b_pin) {
@@ -1372,46 +1389,6 @@ export default __base_store({
             err && err.response && err.response.data && err.response.data.message
               ? String(err.response.data.message)
               : 'Error al generar sugerencia'
-          commit('set_ai_error', msg)
-          return Promise.reject(err)
-        })
-    },
-    /**
-     * Botón "Ofrecer/agendar demo" del sidebar: fuerza la intención del turno hacia la demo
-     * (ver LeadController::offer_demo_json). Comparte el mismo lock de IA en curso
-     * (ai_generating_lead_id) que request_ai_suggestion, a propósito: las dos operaciones piden
-     * a Claude que genere un mensaje para el mismo lead y no tiene sentido correrlas en paralelo.
-     *
-     * A diferencia de request_ai_suggestion, devuelve el objeto completo de la respuesta (no solo
-     * el modelo): habia_sugerencia_pendiente le indica al componente si tiene que avisar que había
-     * una sugerencia sin aprobar antes de esta — el backend no bloquea por eso, solo informa.
-     *
-     * @param {Object} context
-     * @param {number} lead_id
-     * @returns {Promise<{model: Object, habia_sugerencia_pendiente: boolean}>}
-     */
-    offer_demo(context, lead_id) {
-      const commit = context.commit
-      commit('set_ai_generating_lead_id', lead_id)
-      commit('set_ai_error', null)
-      return api
-        .post('/lead/' + lead_id + '/offer-demo')
-        .then((res) => {
-          const model = res.data.model
-          commit('set_ai_generating_lead_id', null)
-          commit('update_lead_en_conversacion', model)
-          context.dispatch('upsert_model_in_lists', model)
-          return {
-            model: model,
-            habia_sugerencia_pendiente: !!res.data.habia_sugerencia_pendiente,
-          }
-        })
-        .catch((err) => {
-          commit('set_ai_generating_lead_id', null)
-          const msg =
-            err && err.response && err.response.data && err.response.data.message
-              ? String(err.response.data.message)
-              : 'Error al ofrecer/agendar la demo'
           commit('set_ai_error', msg)
           return Promise.reject(err)
         })

@@ -57,6 +57,25 @@
           </div>
         </div>
       </div>
+      <div v-if="porcentaje_del_recorrido !== null" class="col-12">
+        <div class="card">
+          <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+              <span class="fw-semibold">ComercioCity Primer recorrido</span>
+              <span class="small text-muted">
+                {{ porcentaje_del_recorrido }} % visto
+                <span v-if="datos.primer_recorrido.completo">· Completado</span>
+              </span>
+            </div>
+            <progress
+              class="w-100 d-block"
+              max="100"
+              :value="porcentaje_del_recorrido"
+              aria-label="Porcentaje visto del primer recorrido"
+            ></progress>
+          </div>
+        </div>
+      </div>
       <!-- ============================================================ -->
       <!-- Hitos                                                         -->
       <!-- ============================================================ -->
@@ -112,7 +131,10 @@
             <div class="fw-semibold mb-2">Mensajes de la prueba</div>
             <p class="small mb-2">
               Bienvenida de Martín:
-              <span v-if="datos.bienvenida_enviada" class="text-success">enviada{{ datos.bienvenida_at ? ' el ' + fecha(datos.bienvenida_at) : '' }}</span>
+              <span v-if="bienvenida_del_recorrido" class="badge" :class="clase_estado(estado_del_envio(bienvenida_del_recorrido))" :title="bienvenida_del_recorrido.detalle">
+                {{ estado_del_envio(bienvenida_del_recorrido) }}
+              </span>
+              <span v-else-if="datos.bienvenida_enviada" class="text-success">enviada{{ datos.bienvenida_at ? ' el ' + fecha(datos.bienvenida_at) : '' }}</span>
               <span v-else-if="datos.bienvenida_en_cola" class="text-warning">en cola (espera que Meta apruebe la plantilla)</span>
               <span v-else class="text-muted">todavía no salió</span>
             </p>
@@ -123,7 +145,7 @@
             </p>
             <ul v-if="datos.envios && datos.envios.length" class="list-unstyled small mb-3 prueba-envios">
               <li v-for="envio in datos.envios" :key="envio.id" class="d-flex flex-wrap gap-2 py-1 border-bottom">
-                <span class="badge" :class="clase_estado(envio.estado)">{{ envio.estado }}</span>
+                <span class="badge" :class="clase_estado(estado_del_envio(envio))" :title="envio.detalle">{{ estado_del_envio(envio) }}</span>
                 <span class="flex-grow-1 text-truncate">{{ nombre_del_envio(envio) }}</span>
                 <span class="text-muted text-nowrap">{{ fecha(envio.enviado_at || envio.created_at) }}</span>
               </li>
@@ -228,6 +250,17 @@ export default {
     }
   },
   computed: {
+    /** Prioriza el estado de entrega del saludo nuevo en su resumen. */
+    bienvenida_del_recorrido() {
+      const envios = this.datos && this.datos.envios
+      return envios ? envios.find(envio => envio.plantilla === 'cc_prueba_primer_recorrido_soporte') : null
+    },
+    /** Devuelve el porcentaje informado por la instancia o null si la prueba aún no lo expone. */
+    porcentaje_del_recorrido() {
+      const progreso = this.datos && this.datos.primer_recorrido
+      const porcentaje = progreso && progreso.porcentaje_visto
+      return Number.isFinite(porcentaje) && porcentaje >= 0 && porcentaje <= 100 ? porcentaje : null
+    },
     /** Base de las rutas según el modelo abierto. */
     base_url() {
       const prefijo = this.model_name === 'lead' ? 'lead' : 'client'
@@ -392,6 +425,13 @@ export default {
       if (envio.plantilla && envio.plantilla.indexOf('cc_prueba_bienvenida') === 0) {
         return 'Bienvenida de Martín'
       }
+      const saludos = {
+        cc_prueba_primer_recorrido_soporte: 'Bienvenida de Martín',
+        cc_prueba_primer_recorrido_asistente: 'Bienvenida del asistente personal',
+      }
+      if (saludos[envio.plantilla]) {
+        return saludos[envio.plantilla] + (envio.canal === 'sistema' ? ' (sistema)' : ' (WhatsApp)')
+      }
       /* Envíos de la misión prueba-e2e-campana-imperio: encuesta, día 5, correos y lo que queda en el sistema. */
       const fijos = {
         cc_prueba_fin_encuesta: 'Encuesta de fin de prueba (WhatsApp)',
@@ -413,12 +453,21 @@ export default {
       }
       return envio.plantilla
     },
+    /** Si el proveedor ya informó la entrega, muestra ese estado antes que el de la cola. */
+    estado_del_envio(envio) {
+      const etiquetas = { entregado: 'entregado', leido: 'leído', fallido: 'fallido' }
+      if (!etiquetas[envio.estado_entrega] && envio.estado === 'enviado' && envio.canal === 'whatsapp'
+        && typeof envio.plantilla === 'string' && envio.plantilla.startsWith('cc_prueba_primer_recorrido_')) {
+        return 'pendiente de entrega'
+      }
+      return etiquetas[envio.estado_entrega] || envio.estado
+    },
     /** Color del badge de estado de un envío. */
     clase_estado(estado) {
-      if (estado === 'enviado') {
+      if (['enviado', 'entregado', 'leído'].includes(estado)) {
         return 'bg-success'
       }
-      if (estado === 'en_cola') {
+      if (['en_cola', 'enviando', 'pendiente de entrega'].includes(estado)) {
         return 'bg-warning text-dark'
       }
       return 'bg-danger'

@@ -1006,4 +1006,116 @@ describe('BarraCarpetas montada en un DOM simulado', function () {
       m.desmontar()
     })
   })
+
+  describe('BarraCarpetas montada: subsecciones plegables (misión recursos-roadmap-cursos)', function () {
+    /** Catálogo de una carpeta con "A · Uno" (S1, S2) y "B · Dos" (S3): subsecciones reales, no `seccion: null`. */
+    function catalogo_con_secciones() {
+      const base = { carpeta: 0, para_que: '', cuando_no: '', duracion: 60, url: 'x' }
+      return {
+        carpetas: [{ nro: 0, nombre: 'Única' }],
+        videos: [
+          Object.assign({ codigo: 'S1', titulo: 'Primero', seccion: 'A · Uno', orden: 0 }, base),
+          Object.assign({ codigo: 'S2', titulo: 'Segundo', seccion: 'A · Uno', orden: 1 }, base),
+          Object.assign({ codigo: 'S3', titulo: 'Tercero', seccion: 'B · Dos', orden: 2 }, base),
+        ],
+      }
+    }
+
+    // Las subsecciones y la sesión son estado compartido de la página: cada caso arranca con todo plegado y sin sesión.
+    beforeEach(function () {
+      estado_de_la_pagina.secciones_abiertas = {}
+      estado_de_la_pagina.usuario = null
+      estado_de_la_pagina.progreso = {}
+    })
+
+    afterEach(function () {
+      estado_de_la_pagina.secciones_abiertas = {}
+      estado_de_la_pagina.usuario = null
+      estado_de_la_pagina.progreso = {}
+    })
+
+    test('con la carpeta abierta las subsecciones aparecen plegadas, y un clic despliega sus videos (CA5)', async function () {
+      const m = await montar(catalogo_con_secciones())
+      let cabeceras = m.lista.querySelectorAll('cab-seccion')
+      assert.equal(cabeceras.length, 2, 'una cabecera por subsección')
+      assert.equal(cabeceras[0].atributos['aria-expanded'], 'false')
+      assert.equal(cabeceras[1].atributos['aria-expanded'], 'false')
+      assert.equal(m.lista.querySelectorAll('vid').length, 0, 'plegadas no dibujan videos')
+
+      await disparar(cabeceras[0], 'click', { detail: 1 }, 'real')
+      cabeceras = m.lista.querySelectorAll('cab-seccion')
+      assert.equal(cabeceras[0].atributos['aria-expanded'], 'true')
+      assert.equal(cabeceras[1].atributos['aria-expanded'], 'false')
+      assert.equal(m.lista.querySelectorAll('vid').length, 2, 'los dos videos de A')
+
+      // Otro clic en la misma la pliega.
+      await disparar(cabeceras[0], 'click', { detail: 1 }, 'real')
+      assert.equal(m.lista.querySelectorAll('vid').length, 0)
+      m.desmontar()
+    })
+
+    test('la cabecera de la subsección apunta con aria-controls a la lista de sus videos', async function () {
+      const m = await montar(catalogo_con_secciones())
+      const cabecera = m.lista.querySelectorAll('cab-seccion')[0]
+      await disparar(cabecera, 'click', { detail: 1 }, 'real')
+      const controlada = m.lista.querySelector('videos-seccion')
+      assert.ok(controlada, 'la lista de videos de la subsección está dibujada')
+      assert.ok(cabecera.atributos['aria-controls'])
+      assert.equal(controlada.atributos.id, cabecera.atributos['aria-controls'])
+      m.desmontar()
+    })
+
+    test('las subsecciones salen por letra aunque en el catálogo la B venga antes que la A', async function () {
+      const base = { carpeta: 0, para_que: '', cuando_no: '', duracion: 60, url: 'x' }
+      const m = await montar({
+        carpetas: [{ nro: 0, nombre: 'Única' }],
+        videos: [
+          Object.assign({ codigo: 'X1', titulo: 'Equis uno', seccion: 'B · Dos', orden: 0 }, base),
+          Object.assign({ codigo: 'X2', titulo: 'Equis dos', seccion: 'A · Uno', orden: 1 }, base),
+          Object.assign({ codigo: 'X3', titulo: 'Equis tres', seccion: 'B · Dos', orden: 2 }, base),
+        ],
+      })
+      const cabeceras = m.lista.querySelectorAll('cab-seccion')
+      assert.equal(cabeceras.length, 2, 'la B intercalada no se repite')
+      assert.ok(cabeceras[0].textContent.indexOf('Uno') !== -1, 'primero la A')
+      assert.ok(cabeceras[1].textContent.indexOf('Dos') !== -1, 'después la B')
+      await disparar(cabeceras[1], 'click', { detail: 1 }, 'real')
+      assert.equal(m.lista.querySelectorAll('vid').length, 2, 'los dos de la B, juntos')
+      m.desmontar()
+    })
+
+    test('con sesión la cabecera muestra vistos/total y sin sesión no muestra el avance (CA5)', async function () {
+      const m = await montar(catalogo_con_secciones())
+      // Sin sesión: ni 1/2 ni nada parecido.
+      assert.equal(/\d+\s*\/\s*\d+/.test(m.lista.querySelectorAll('cab-seccion')[0].textContent), false)
+
+      estado_de_la_pagina.usuario = { nombre: 'Dueña', nombre_pila: 'Dueña', es_dueno: true, negocio: 'Kiosco' }
+      estado_de_la_pagina.progreso = { S1: { porcentaje: 100, posicion: 0, terminado: true, sesion_n: 0 } }
+      await microtareas()
+      const cabeceras = m.lista.querySelectorAll('cab-seccion')
+      assert.ok(cabeceras[0].textContent.indexOf('1/2') !== -1, 'A tiene 1 de 2 vistos')
+      assert.ok(cabeceras[1].textContent.indexOf('0/1') !== -1, 'B tiene 0 de 1')
+      m.desmontar()
+    })
+
+    test('abrir un video despliega su subsección y deja las demás como estaban (CA5)', async function () {
+      const modulo = await servidor.ssrLoadModule('/src/recursos/estado.js')
+      const m = await montar(catalogo_con_secciones())
+      modulo.abrir_video('S3')
+      await microtareas()
+      const cabeceras = m.lista.querySelectorAll('cab-seccion')
+      assert.equal(cabeceras[0].atributos['aria-expanded'], 'false')
+      assert.equal(cabeceras[1].atributos['aria-expanded'], 'true')
+      assert.equal(m.lista.querySelectorAll('vid').length, 1)
+      assert.equal(m.lista.querySelector('vid').textContent.indexOf('Tercero') !== -1, true)
+      m.desmontar()
+    })
+
+    test('una carpeta con videos sin sección los muestra directo, sin subsección intermedia', async function () {
+      const m = await montar(catalogo_largo(1, 3))
+      assert.equal(m.lista.querySelectorAll('cab-seccion').length, 0)
+      assert.equal(m.lista.querySelectorAll('vid').length, 3)
+      m.desmontar()
+    })
+  })
 })

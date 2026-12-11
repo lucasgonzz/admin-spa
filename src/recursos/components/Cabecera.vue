@@ -252,13 +252,15 @@ export default {
       }
     },
     /**
-     * Cierra el desplegable con Escape.
+     * Cierra el desplegable con Escape. Marca el evento como atendido (`preventDefault`) para que la página no lo use
+     * además para volver al recorrido: con el menú abierto, Escape sólo cierra el menú.
      * @param {KeyboardEvent} ev
      * @returns {void}
      */
     al_tocar_tecla(ev) {
       if (ev.key === 'Escape' && this.menu_abierto) {
         this.menu_abierto = false
+        ev.preventDefault()
       }
     },
     /**

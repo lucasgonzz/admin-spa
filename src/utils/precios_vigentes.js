@@ -9,6 +9,10 @@
  * devuelve la API al guardar: la vista previa sólo sirve mientras se edita. Valida
  * lo que el operador tipea antes de guardar (el backend igual responde 422) y da formato de lectura.
  *
+ * Misión embudo-prueba-y-reunion-lucas (03/12/2026): la implementación tiene un monto fijo «para arrancar»
+ * (`implementaciones.para_arrancar`, vacío = se usa el porcentaje de anticipo de siempre) y un cuarto producto
+ * (`agentes_full`) que NO entra en «los tres juntos»: ese combo suma sólo gestión, tienda y agentes.
+ *
  * Es JavaScript sin imports a propósito: `pruebas/precios-vigentes.cjs` lo lee tal cual y lo ejecuta en
  * Node, así que no puede depender de Vue ni de axios.
  */
@@ -40,6 +44,13 @@ export const MAX_TEXTO_REFERENCIA = 60
 export const MAX_TEXTO_NOMBRE = 40
 
 /**
+ * Claves de los productos que entran en «los tres juntos» (`implementaciones.tres_juntos`). Es la misma lista
+ * que usa admin-api (`PreciosVigentesSettings::CLAVES_DE_LOS_TRES_JUNTOS`): un cuarto producto, como
+ * `agentes_full`, se suma aparte y no cambia el combo.
+ */
+export const TRES_JUNTOS_CLAVES = ['gestion', 'tienda', 'agentes']
+
+/**
  * Redondea a 2 decimales (el redondeo del contrato para la mitad y el abono con descuento).
  *
  * @param {number} valor Número a redondear.
@@ -58,6 +69,57 @@ function round_to_cents(valor) {
  */
 export function calculate_down_payment(price, percentage) {
   return round_to_cents((Number(price) * Number(percentage)) / 100)
+}
+
+/**
+ * Monto de la columna «Para arrancar» de una implementación.
+ *
+ * Con un monto fijo (`implementaciones.para_arrancar` mayor que 0) es ese monto para todas las filas, sin
+ * importar el precio del producto. Sin monto fijo (null, vacío o 0) se usa el de siempre: `precio * anticipo / 100`.
+ *
+ * @param {number|string} price Precio de la implementación, en pesos.
+ * @param {number|string} percentage Porcentaje de anticipo (`implementaciones.anticipo_porcentaje`).
+ * @param {number|string|null|undefined} fixed_amount Monto fijo «para arrancar» (opcional).
+ * @returns {number|null} Monto en pesos, o null si no se puede calcular porque falta el precio o el porcentaje.
+ */
+export function calculate_start_amount(price, percentage, fixed_amount) {
+  if (!is_missing_number(fixed_amount) && Number(fixed_amount) > 0) {
+    return round_to_cents(Number(fixed_amount))
+  }
+  if (is_missing_number(price) || is_missing_number(percentage)) {
+    return null
+  }
+  return calculate_down_payment(price, percentage)
+}
+
+/**
+ * Normaliza el campo «Para arrancar» antes de guardar: vacío, null, undefined o 0 significan «sin monto fijo»
+ * (null, y rige el porcentaje); el servidor hace la misma normalización de 0 a null.
+ *
+ * @param {*} value Valor del campo (con `v-model.number` un input vacío deja '').
+ * @returns {number|null} El monto, o null si no hay monto fijo.
+ */
+export function normalize_para_arrancar(value) {
+  if (is_missing_number(value) || Number(value) === 0) {
+    return null
+  }
+  return value
+}
+
+/**
+ * Normaliza el campo «Para arrancar (USD)» (`implementaciones.para_arrancar_usd`, contrato C4) antes de guardar:
+ * vacío, null, undefined o 0 significan «sin monto» (null). Un texto numérico se convierte a número.
+ *
+ * @param {*} value Valor del campo (con `v-model.number` un input vacío deja '').
+ * @returns {number|null} El monto en USD, o null si no hay.
+ */
+export function normalize_para_arrancar_usd(value) {
+  /* Un texto numérico («400») se convierte antes de juzgarlo: is_missing_number lo tomaría por faltante. */
+  const numero = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+  if (is_missing_number(numero) || numero === 0) {
+    return null
+  }
+  return numero
 }
 
 /**
@@ -96,14 +158,27 @@ export function calculate_package_fee(profit_percentage, tokens_usd, usd_rate) {
 }
 
 /**
- * Suma el precio de lista de los tres productos (`implementaciones.items`).
+ * Deja sólo los productos que entran en «los tres juntos» (gestión, tienda y agentes).
  *
- * @param {Array<{precio: number}>} items Los tres productos de implementación.
- * @returns {number} Suma de los precios, sin descuento.
+ * @param {Array<{clave: string}>} items Productos de `implementaciones.items` (hoy cuatro, con `agentes_full`).
+ * @returns {Array<Object>} Los que están en `TRES_JUNTOS_CLAVES`.
+ */
+function pick_three_together_items(items) {
+  return (items || []).filter(function (item) {
+    return TRES_JUNTOS_CLAVES.indexOf(item.clave) !== -1
+  })
+}
+
+/**
+ * Suma el precio de lista de los tres productos del combo (`implementaciones.items`), sin contar
+ * `agentes_full` ni cualquier otro producto que no esté en `TRES_JUNTOS_CLAVES`.
+ *
+ * @param {Array<{clave: string, precio: number}>} items Productos de implementación.
+ * @returns {number} Suma de los precios de los tres, sin descuento.
  */
 export function calculate_three_together_list_price(items) {
   let total = 0
-  ;(items || []).forEach(function (item) {
+  pick_three_together_items(items).forEach(function (item) {
     total += Number(item.precio)
   })
   return round_to_cents(total)
@@ -148,7 +223,8 @@ export function preview_agent_packages(agentes) {
  */
 export function preview_three_together(implementaciones) {
   const bloque = implementaciones || {}
-  const items = bloque.items || []
+  /* Sólo los tres del combo: agentes_full se suma aparte y no cambia «los tres juntos». */
+  const items = pick_three_together_items(bloque.items)
   const porcentaje = (bloque.tres_juntos || {}).descuento_porcentaje
   const precios_completos = items.length > 0 && items.every(function (item) {
     return !is_missing_number(item.precio)
@@ -377,6 +453,15 @@ export function build_save_payload(precios) {
   const cuerpo = clone_precios(precios)
   delete cuerpo.actualizado_en
   delete cuerpo.actualizado_por
+  /* «Para arrancar» vacío viaja como null (rige el porcentaje). Sólo se toca si la clave existe: con una API
+     vieja que no la manda no se inventa. */
+  if (cuerpo.implementaciones && Object.prototype.hasOwnProperty.call(cuerpo.implementaciones, 'para_arrancar')) {
+    cuerpo.implementaciones.para_arrancar = normalize_para_arrancar(cuerpo.implementaciones.para_arrancar)
+  }
+  /* «Para arrancar (USD)» (C4): igual criterio; con una API vieja que no manda la clave no se inventa. */
+  if (cuerpo.implementaciones && Object.prototype.hasOwnProperty.call(cuerpo.implementaciones, 'para_arrancar_usd')) {
+    cuerpo.implementaciones.para_arrancar_usd = normalize_para_arrancar_usd(cuerpo.implementaciones.para_arrancar_usd)
+  }
   return cuerpo
 }
 
@@ -501,6 +586,14 @@ export function validate_precios(precios) {
 
   const implementaciones = precios.implementaciones || {}
   check('implementaciones.anticipo_porcentaje', implementaciones.anticipo_porcentaje, 0, 100, 2)
+  /* «Para arrancar» es opcional: vacío o null = se usa el porcentaje. Si trae un número, mismos topes que el servidor. */
+  if (!is_missing_number(implementaciones.para_arrancar)) {
+    check('implementaciones.para_arrancar', implementaciones.para_arrancar, 0, MAX_MONTO, 2)
+  }
+  /* «Para arrancar (USD)» es opcional: vacío o null = la landing usa su monto por defecto. */
+  if (!is_missing_number(implementaciones.para_arrancar_usd)) {
+    check('implementaciones.para_arrancar_usd', implementaciones.para_arrancar_usd, 0, MAX_MONTO, 2)
+  }
   check('implementaciones.tres_juntos.descuento_porcentaje', (implementaciones.tres_juntos || {}).descuento_porcentaje, 0, 100, 2)
   ;(implementaciones.items || []).forEach(function (item) {
     check('implementaciones.items.' + item.clave + '.precio', item.precio, 0, MAX_MONTO, 2)
@@ -545,6 +638,8 @@ export function list_field_error_keys(precios) {
     'agentes.ganancia_porcentaje',
     'agentes.aviso_consumo_porcentaje',
     'implementaciones.anticipo_porcentaje',
+    'implementaciones.para_arrancar',
+    'implementaciones.para_arrancar_usd',
     'implementaciones.tres_juntos.descuento_porcentaje',
     'costos_meta.vigente_desde',
     'costos_meta.mensajes_libres_gratis_por_mes',

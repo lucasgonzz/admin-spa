@@ -53,6 +53,16 @@
             <span>Lead: {{ task.lead.contact_name || task.lead.company_name || 'Sin nombre' }}</span>
           </div>
 
+          <!-- Badges de origen de la simulación del embudo: escalado de un lead y Excel para importar -->
+          <div v-if="task.created_via === 'lead_alert'" class="task-card__escalado-badge">
+            <i class="bi bi-exclamation-triangle-fill" />
+            <span>Escalado</span>
+          </div>
+          <div v-if="task.created_via === 'lead_excel'" class="task-card__origin-badge">
+            <i class="bi bi-file-earmark-excel" />
+            <span>Excel para importar</span>
+          </div>
+
           <!-- Badge de origen: solo para tareas creadas automáticamente por Claude -->
           <div v-if="task.created_via === 'claude'" class="task-card__origin-badge">
             <i class="bi bi-stars" />
@@ -416,6 +426,23 @@ export default {
 }
 
 .task-card__origin-badge i {
+  font-size: 0.8rem;
+}
+
+/* Badge «Escalado» (created_via lead_alert): rojo, para que se vea que un lead pidió una persona.
+   flex-wrap evita que desborde la tarjeta a 360 px. */
+.task-card__escalado-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #dc3545;
+  margin-top: 4px;
+}
+
+.task-card__escalado-badge i {
   font-size: 0.8rem;
 }
 

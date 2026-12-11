@@ -4,11 +4,18 @@
       Cuando un lead nuevo escribe por WhatsApp, el sistema envía primero el mensaje automático (respuesta
       inmediata) y, tras la demora configurada, el mensaje de bienvenida con la presentación de ComercioCity.
       Tras la segunda respuesta del lead, la sugerencia de Claude se pide tras la demora de sugerencia IA
-      (cada mensaje nuevo reinicia el contador; 0 = consulta inmediata). Esa sugerencia se envía por WhatsApp
-      automáticamente y al instante, salvo que el lead tenga activada la verificación de mensajes —sola,
-      por el interruptor de abajo al entrar al tramo de agenda, o porque la activaste vos desde la
-      conversación—, en cuyo caso espera tu aprobación y usa como respaldo la demora de auto-envío de abajo.
-      Con la verificación apagada en el lead, todo lo que sugiere Claude sale solo.
+      (cada mensaje nuevo reinicia el contador; 0 = consulta inmediata).
+      <template v-if="form.mensajes_sin_aprobacion">
+        Con «Mensajes a leads sin aprobación» prendido, todo mensaje a un lead sale solo, por WhatsApp y al
+        instante, sin esperar tu confirmación: la verificación de mensajes, su demora de auto-envío y el envío
+        automático del motor de compromisos sólo rigen con el interruptor apagado.
+      </template>
+      <template v-else>
+        Esa sugerencia se envía por WhatsApp automáticamente y al instante, salvo que el lead tenga activada la
+        verificación de mensajes —sola, por la opción de abajo al entrar al tramo de agenda, o porque la
+        activaste vos desde la conversación—, en cuyo caso espera tu aprobación y usa como respaldo la demora de
+        auto-envío de abajo. Con la verificación apagada en el lead, todo lo que sugiere Claude sale solo.
+      </template>
       Usá <code>{{ placeholder_nombre }}</code> en las variantes «con nombre» para personalizar el saludo.
     </p>
 
@@ -50,6 +57,30 @@
         <p class="form-text small text-muted mb-0">
           Los mensajes que WhatsApp deja escritos al tocar un anuncio, uno por línea. Un lead que escribe
           uno de estos textos tal cual no se toma como una pregunta.
+        </p>
+      </div>
+
+      <!-- Mensajes a leads sin aprobación (misión simulacion-embudo-perfiles, 29/11/2026): prendido por defecto.
+           Prendido, ningún mensaje a un lead espera tu confirmación; apagado vuelve el comportamiento anterior. -->
+      <div class="mb-3 border rounded p-3">
+        <div class="form-check form-switch mb-1">
+          <input
+            id="lead_mensajes_sin_aprobacion"
+            v-model="form.mensajes_sin_aprobacion"
+            type="checkbox"
+            class="form-check-input"
+            role="switch"
+            :disabled="saving"
+            @change="on_input_change"
+          />
+          <label class="form-check-label small fw-semibold" for="lead_mensajes_sin_aprobacion">
+            Mensajes a leads sin aprobación
+          </label>
+        </div>
+        <p class="form-text small text-muted mb-0">
+          Prendido, los mensajes de Martín a los leads salen solos, sin esperar tu confirmación. Si un lead pide hablar
+          con una persona, se te escala (aparece en rojo y primero en la lista de chats). Apagado, vuelve a la
+          verificación de antes.
         </p>
       </div>
 
@@ -99,7 +130,7 @@
             type="checkbox"
             class="form-check-input"
             role="switch"
-            :disabled="saving || !form.compromisos_activo"
+            :disabled="saving || !form.compromisos_activo || form.mensajes_sin_aprobacion"
             @change="on_input_change"
           />
           <label class="form-check-label small fw-semibold" for="lead_compromisos_envio_automatico">
@@ -107,7 +138,9 @@
           </label>
         </div>
         <p class="form-text small text-muted mb-2">
-          Apagado, los mensajes de Martín quedan como sugerencia para que los apruebes en la conversación.
+          Con el interruptor «Mensajes a leads sin aprobación» prendido, los mensajes del motor salen solos y este
+          ajuste no rige. Con el interruptor apagado: si este queda apagado, los mensajes de Martín quedan como
+          sugerencia para que los apruebes en la conversación.
         </p>
 
         <div class="mb-2">
@@ -193,9 +226,13 @@
           class="form-control form-control-sm"
           style="max-width: 8rem"
           :min="verificacion_agendamiento_auto_send_delay_min"
-          :disabled="saving"
+          :disabled="saving || form.mensajes_sin_aprobacion"
           @input="on_input_change"
         />
+        <p v-if="form.mensajes_sin_aprobacion" class="form-text small text-warning-emphasis mb-1">
+          Con «Mensajes a leads sin aprobación» prendido nada espera tu aprobación: este ajuste sólo rige con el
+          interruptor apagado.
+        </p>
         <p class="form-text small text-muted mb-0">
           Es el único control de demora del sistema. Cuando un mensaje que arma Claude queda marcado para
           verificación —porque el lead tiene activada la verificación de mensajes (la prendió sola el
@@ -221,13 +258,17 @@
             v-model="form.auto_activar_verificacion_al_solicitar_disponibilidad"
             type="checkbox"
             class="form-check-input"
-            :disabled="saving"
+            :disabled="saving || form.mensajes_sin_aprobacion"
             @change="on_input_change"
           />
           <label class="form-check-label small" for="lead_auto_activar_verificacion_al_solicitar_disponibilidad">
             Activar sola la verificación de mensajes cuando el lead entra al tramo de agenda
           </label>
         </div>
+        <p v-if="form.mensajes_sin_aprobacion" class="form-text small text-warning-emphasis mb-1">
+          Con «Mensajes a leads sin aprobación» prendido, ningún mensaje queda esperando verificación: esta opción
+          sólo rige con el interruptor apagado.
+        </p>
         <p class="form-text small text-muted mb-0">
           Si está activado (por defecto), todo lead que pasa a «Solicita disponibilidad» —o entra directo a un estado posterior del tramo— queda marcado solo
           para verificación: desde ese momento, cada mensaje que arma Claude para ese lead espera tu
@@ -351,6 +392,8 @@ export default {
         /* Textos precargados de los anuncios, uno por línea. */
         flujo_textos_precargados: '',
         /* Compromisos de contacto (E2): el motor, la detección con IA y el envío automático nacen apagados. */
+        /* Mensajes a leads sin aprobación: prendido por defecto (decisión de Lucas, 29/11/2026). */
+        mensajes_sin_aprobacion: true,
         compromisos_activo: false,
         compromisos_deteccion_ia: false,
         compromisos_envio_automatico: false,
@@ -465,6 +508,9 @@ export default {
             ? !!data.flujo_entrada_activo
             : false,
         flujo_textos_precargados: (data && data.flujo_textos_precargados) || '',
+        /* Default true: una API vieja no manda la clave y un «Guardar» no debe apagar los mensajes sin aprobación. */
+        mensajes_sin_aprobacion:
+          data && typeof data.mensajes_sin_aprobacion !== 'undefined' ? !!data.mensajes_sin_aprobacion : true,
         /* Default false: una API vieja no manda las claves y un «Guardar» no debe prender el motor. */
         compromisos_activo: data && typeof data.compromisos_activo !== 'undefined' ? !!data.compromisos_activo : false,
         compromisos_deteccion_ia: data && typeof data.compromisos_deteccion_ia !== 'undefined' ? !!data.compromisos_deteccion_ia : false,
@@ -584,6 +630,7 @@ export default {
           auto_activar_verificacion_al_solicitar_disponibilidad: !!self.form.auto_activar_verificacion_al_solicitar_disponibilidad,
           flujo_entrada_activo: !!self.form.flujo_entrada_activo,
           flujo_textos_precargados: self.form.flujo_textos_precargados,
+          mensajes_sin_aprobacion: !!self.form.mensajes_sin_aprobacion,
           compromisos_activo: !!self.form.compromisos_activo,
           compromisos_deteccion_ia: !!self.form.compromisos_deteccion_ia,
           compromisos_envio_automatico: !!self.form.compromisos_envio_automatico,

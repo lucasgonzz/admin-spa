@@ -96,6 +96,18 @@
         </dl>
       </section>
 
+      <!--
+        Prueba gratuita (misión ficha-lead-prueba): sólo para un lead. Días, fecha de fin y link del sistema; el perfil
+        «Sólo Leads» ve los valores y carga el link, pero no cambia días ni fecha. Al guardar la ficha se recarga.
+      -->
+      <prueba-en-ficha
+        v-if="opportunity.subject_type === 'lead' && opportunity.lead_id && !subject.missing"
+        :key="'prueba-' + opportunity.lead_id"
+        :lead_id="opportunity.lead_id"
+        :solo_lectura="es_perfil_solo_leads"
+        @cambiada="load(true)"
+      />
+
       <!-- Responsable y próxima acción -->
       <section class="pl-ficha__block pl-ficha__grid" :class="{ 'pl-ficha__grid--single': es_perfil_solo_leads }">
         <div v-if="!es_perfil_solo_leads">
@@ -256,6 +268,12 @@
       <compromiso-vigente v-if="opportunity && opportunity.subject_type === 'lead' && opportunity.lead_id" ref="compromiso_vigente" :lead_id="opportunity.lead_id" />
 
       <!--
+        Diagnóstico web (misión formulario-calificacion-leads): resultado y respuestas del cuestionario de la
+        landing, sólo para un lead. La tarjeta se oculta sola si no hay cuestionarios o la API es vieja (404).
+      -->
+      <cuestionario-card v-if="opportunity && opportunity.subject_type === 'lead' && opportunity.lead_id" :lead-id="opportunity.lead_id" />
+
+      <!--
         Cómo llegó (misión leads-referidos-compromisos, E1): sólo para un lead que NO llegó por un anuncio ni por la
         web (referido, WhatsApp de Lucas, llamada). Juan lo lee antes de llamar: de dónde vino, quién lo recomendó y
         lo que ya se habló. Viene de GET lead/{id}; si el pedido falla o el lead es común, el bloque no se muestra.
@@ -301,6 +319,18 @@
           </li>
         </ul>
       </section>
+
+      <!--
+        Conversaciones de WhatsApp (misión wa-conversaciones-lead): un botón por canal (agente de leads, soporte,
+        Mi WhatsApp) y «Todo junto». Cada uno abre el panel lateral de sólo lectura. Sin la API nueva no se muestra.
+      -->
+      <conversation-channels
+        v-if="opportunity"
+        :opportunity_id="opportunity_id"
+        :refresh_key="activities.length"
+        @cargado="conversation_summary = $event"
+        @abrir="open_conversation"
+      />
 
       <!-- Historial -->
       <section class="pl-ficha__block pl-ficha__block--last">
@@ -369,6 +399,16 @@
       @registrada="on_call_registered"
     />
 
+    <!-- Panel lateral de la conversación: encima de esta ficha (su z-index sale de stack_level). -->
+    <conversation-sidebar
+      v-if="conversation_canal"
+      :opportunity_id="opportunity_id"
+      :canal="conversation_canal"
+      :resumen="conversation_summary"
+      :stack_level="stack_level"
+      @close="conversation_canal = null"
+    />
+
     <template #footer>
       <div class="d-flex w-100 align-items-center flex-wrap gap-2">
         <button
@@ -411,6 +451,10 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 // 🔴 Compartido con la pestaña Resumen del lead, que es su primer uso: acá se consume tal cual.
 import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
 import CompromisoVigente from '@/components/lead/CompromisoVigente.vue'
+import CuestionarioCard from '@/components/lead/CuestionarioCard.vue'
+import PruebaEnFicha from '@/components/prueba/PruebaEnFicha.vue'
+import ConversationChannels from '@/components/pipeline/ConversationChannels.vue'
+import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
 import GrabacionDeLlamada from '@/components/lead/GrabacionDeLlamada.vue'
 import MoveModal from '@/components/pipeline/MoveModal.vue'
 import RegistrarLlamadaModal from '@/components/lead/RegistrarLlamadaModal.vue'
@@ -481,7 +525,7 @@ const ETIQUETAS_DE_ACTIVIDAD = {
  */
 export default {
   name: 'PipelineOpportunityModal',
-  components: { BaseModal, CallSummaryPanel, CompromisoVigente, GrabacionDeLlamada, MoveModal, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
+  components: { BaseModal, CallSummaryPanel, CompromisoVigente, CuestionarioCard, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, PruebaEnFicha, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
   props: {
     /** Visibilidad del modal. */
     show: { type: Boolean, default: true },
@@ -721,7 +765,20 @@ export default {
         llamadas: [],
         /** Cómo llegó el lead si es de otro medio: `{origen_label, referido, contexto}`; null si es un lead común. */
         como_llego: null,
+        /** Canal abierto en el panel lateral de conversaciones de WhatsApp (null = cerrado). */
+        conversation_canal: null,
+        /** Resumen por canal que cargó `ConversationChannels` (lo usa el panel para sus pestañas). */
+        conversation_summary: null,
       }
+    },
+
+    /**
+     * Abre el panel lateral de conversaciones de WhatsApp con el canal elegido.
+     *
+     * @param {string} canal lead, soporte, personal o todo.
+     */
+    open_conversation(canal) {
+      this.conversation_canal = canal
     },
 
     /**

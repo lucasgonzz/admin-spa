@@ -12,6 +12,13 @@
 import { reactive } from 'vue'
 import api from '@/utils/axios'
 
+/*
+ * La ubicación de las atenciones y el formato de fechas viven en un módulo puro (sin imports) para poder
+ * probarlos con `node --test`. Se re-exportan acá para que las tarjetas, el detalle y el indicador sigan
+ * importándolos desde '@/utils/martin_activity' como siempre.
+ */
+export { ubicar_atenciones, fecha_corta, hora_corta, rango_de_atencion } from './martin_activity_layout.js'
+
 /** Espera antes de recargar cuando llega un mensaje: una ráfaga de mensajes es una sola consulta. */
 const RECARGA_DEMORA_MS = 3000
 
@@ -20,12 +27,6 @@ const RECARGA_DEMORA_MS = 3000
  * así que puede llegar unos segundos después que la respuesta de Martín.
  */
 const RECARGA_TARDIA_MS = 20000
-
-/** Margen para ubicar la tarjeta bajo un mensaje que salió apenas después de cerrar la atención. */
-const MARGEN_DESPUES_MS = 5 * 60 * 1000
-
-/** Margen antes de `desde` (relojes del monitor y del admin no son idénticos). */
-const MARGEN_ANTES_MS = 60 * 1000
 
 /**
  * Estado compartido de la actividad del ticket abierto.
@@ -233,60 +234,6 @@ export function estado_de_paso(paso) {
   return Object.assign({ estado: estado }, ESTADOS_DE_PASO[estado])
 }
 
-/* Reloj de 24 horas explícito: con el formato corto de es-AR el navegador mezclaba «4:12 p. m.» y «04:21 p. m.». */
-const FECHA = new Intl.DateTimeFormat('es-AR', {
-  day: '2-digit',
-  month: '2-digit',
-  year: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: 'America/Argentina/Buenos_Aires',
-})
-
-const HORA = new Intl.DateTimeFormat('es-AR', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: 'America/Argentina/Buenos_Aires',
-})
-
-/**
- * Fecha y hora corta (es-AR, hora de Argentina).
- *
- * @param {string|null} valor
- * @returns {string}
- */
-export function fecha_corta(valor) {
-  const fecha = valor ? new Date(valor) : null
-  return fecha && !isNaN(fecha.getTime()) ? FECHA.format(fecha) : '—'
-}
-
-/**
- * Hora sola (es-AR, hora de Argentina).
- *
- * @param {string|null} valor
- * @returns {string}
- */
-export function hora_corta(valor) {
-  const fecha = valor ? new Date(valor) : null
-  return fecha && !isNaN(fecha.getTime()) ? HORA.format(fecha) : ''
-}
-
-/**
- * «11/11/26, 14:02 a 14:20» de una atención (sin la segunda hora si es una sola acción).
- *
- * @param {Object} atencion
- * @returns {string}
- */
-export function rango_de_atencion(atencion) {
-  const desde = fecha_corta(atencion && atencion.desde)
-  const hasta = hora_corta(atencion && atencion.hasta)
-  if (!hasta || hasta === hora_corta(atencion && atencion.desde)) {
-    return desde
-  }
-  return desde + ' a ' + hasta
-}
 
 /**
  * Datos chicos del `detail` de una acción, listos para mostrar («filas: 12»). Solo valores
@@ -314,57 +261,6 @@ export function detalle_de_accion(accion) {
     .join(' · ')
 }
 
-/**
- * Milisegundos de una fecha, o NaN.
- *
- * @param {string|null} valor
- * @returns {number}
- */
-function ms(valor) {
-  return valor ? new Date(valor).getTime() : NaN
-}
-
-/**
- * Ubica cada atención en la conversación: bajo el último mensaje del soporte enviado dentro de su
- * rango (`desde` a `hasta`, con margen), o al pie si no hay ninguno.
- *
- * @param {Array<Object>} atenciones Atenciones (la más nueva primero).
- * @param {Array<Object>} mensajes Mensajes del hilo en orden.
- * @returns {{por_mensaje: Object<string, Array<Object>>, al_pie: Array<Object>}}
- */
-export function ubicar_atenciones(atenciones, mensajes) {
-  const por_mensaje = {}
-  const al_pie = []
-  const candidatos = (mensajes || []).filter(function (mensaje) {
-    return mensaje && mensaje.id != null && mensaje.sender_type === 'admin' && !mensaje.is_ai_suggestion_draft && !isNaN(ms(mensaje.created_at))
-  })
-  /* De la más vieja a la más nueva: si dos caen bajo el mismo mensaje, quedan en orden. */
-  const ordenadas = (atenciones || []).slice().reverse()
-  ordenadas.forEach(function (atencion) {
-    const desde = ms(atencion.desde)
-    const hasta = isNaN(ms(atencion.hasta)) ? desde : ms(atencion.hasta)
-    let elegido = null
-    if (!isNaN(desde)) {
-      for (let i = candidatos.length - 1; i >= 0; i--) {
-        const t = ms(candidatos[i].created_at)
-        if (t >= desde - MARGEN_ANTES_MS && t <= hasta + MARGEN_DESPUES_MS) {
-          elegido = candidatos[i]
-          break
-        }
-      }
-    }
-    if (elegido) {
-      const clave = String(elegido.id)
-      if (!por_mensaje[clave]) {
-        por_mensaje[clave] = []
-      }
-      por_mensaje[clave].push(atencion)
-    } else {
-      al_pie.push(atencion)
-    }
-  })
-  return { por_mensaje: por_mensaje, al_pie: al_pie }
-}
 
 /**
  * true si la atención es de un seguimiento proactivo (Martín escribió sin que el cliente preguntara).
