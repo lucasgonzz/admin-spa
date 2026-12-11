@@ -2371,10 +2371,10 @@ export default {
     table-layout: fixed;
     width: 100%;
   }
-  .tabla-ficha .col-concepto { width: 31%; }
-  .tabla-ficha .col-precio { width: 25%; }
+  .tabla-ficha .col-concepto { width: 28%; }
+  .tabla-ficha .col-precio { width: 23%; }
   .tabla-ficha .col-cuentas { width: 15%; }
-  .tabla-ficha .col-subtotal { width: 29%; }
+  .tabla-ficha .col-subtotal { width: 34%; }
   .tabla-ficha th,
   .tabla-ficha td {
     padding: 0.2rem 0.25rem;
