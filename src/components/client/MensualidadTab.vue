@@ -770,9 +770,13 @@
 
           <hr class="my-3" />
 
-          <!-- Total a facturar: siempre el confirmado por el backend, no el local -->
+          <!-- Importe del período elegido: el del período (con o sin paquete de IA) o el de la ficha si no está cargado -->
           <p class="mb-2">
-            Total a facturar: <strong>${{ format_numero(record_total_mensualidad) }}</strong>
+            {{ total_periodo_factura.facturado ? 'Importe facturado' : 'Importe estimado' }}:
+            <strong v-if="total_periodo_factura.importe !== null">${{ format_numero(total_periodo_factura.importe) }}</strong>
+            <strong v-else class="text-danger-emphasis">sin cotización</strong>
+            <span v-if="desglose_ia({ paquete_ia: total_periodo_factura.paquete })" class="d-block small" :class="total_periodo_factura.sin_cotizacion ? 'text-danger-emphasis fw-semibold' : 'text-muted'">{{ desglose_ia({ paquete_ia: total_periodo_factura.paquete }).texto }}</span>
+            <span v-if="!total_periodo_factura.facturado" class="d-block small text-muted">Se recalcula con los empleados actualizados del cliente antes de facturar.</span>
           </p>
 
           <!-- Resultado de la última emisión intentada en esta sesión -->
@@ -902,7 +906,7 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
-import { desglose_paquete, monto_esperado_para_pago } from '@/components/cobranzas/cotizacion_ia'
+import { desglose_paquete, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
 import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
@@ -1206,6 +1210,16 @@ export default {
      * igual con el botón de arriba, eligiendo el mes en el modal.
      * @returns {Array<Object>}
      */
+    /** Importe estimado (o facturado) del mes elegido en «Mes a facturar». */
+    total_periodo_factura() {
+      const self = this
+      const periodo = this.periodos.find(function (p) { return p.periodo === self.periodo_factura }) || null
+      return total_a_facturar(periodo, {
+        total_mensualidad: this.record_total_mensualidad,
+        paquete_ia: this.snapshot_paquete_ia,
+        total_con_paquete_ia: this.snapshot_total_con_paquete_ia,
+      })
+    },
     periodos_visibles() {
       const self = this
       return this.periodos
@@ -1524,8 +1538,10 @@ export default {
       const mes = periodo || this.periodos.find((p) => p.periodo === this.mes_corriente_actual) || null
       /* El período manda (monto y paquete); si no está cargado se usa el snapshot. Con un paquete de IA
          sin cotización el helper devuelve null y no se cae a la base del ERP: el monto se carga a mano. */
-      const paquete = mes && mes.paquete_ia !== undefined ? mes.paquete_ia : this.snapshot_paquete_ia
-      const total = this.snapshot_total_con_paquete_ia !== null ? this.snapshot_total_con_paquete_ia : this.record_total_mensualidad
+      const del_periodo = !!mes && mes.paquete_ia !== undefined
+      const paquete = del_periodo ? mes.paquete_ia : this.snapshot_paquete_ia
+      // Con `paquete_ia: null` en el período el total es la base: no se le suma el paquete de la ficha actual.
+      const total = !del_periodo && this.snapshot_total_con_paquete_ia !== null ? this.snapshot_total_con_paquete_ia : this.record_total_mensualidad
       this.modal_pago = {
         show: true,
         periodo: mes ? mes.periodo : this.mes_corriente_actual,
@@ -1800,6 +1816,13 @@ export default {
         this.guardado.precio_tienda_nube = this.form.precio_tienda_nube
       }
       this.record_total_mensualidad = Number(snapshot.total_mensualidad || 0)
+      /* Si el endpoint no devuelve paquete y total con paquete, los de la ficha quedan viejos: se descartan
+         (la tarjeta y el pago usan entonces la lista de períodos, que se recarga justo después). */
+      const trae_paquete = snapshot.paquete_ia !== undefined && snapshot.total_con_paquete_ia !== undefined
+      this.snapshot_paquete_ia = trae_paquete ? snapshot.paquete_ia : undefined
+      this.snapshot_total_con_paquete_ia = trae_paquete && snapshot.total_con_paquete_ia !== null
+        ? Number(snapshot.total_con_paquete_ia)
+        : null
       if (snapshot.actualizacion) {
         this.resumen_actualizacion = snapshot.actualizacion
       }

@@ -119,3 +119,30 @@ export function monto_esperado_para_pago(estado, cliente) {
   }
   return cliente && cliente.total_mensualidad !== undefined ? cliente.total_mensualidad : null
 }
+
+/**
+ * Importe estimado de la tarjeta Facturación para el período elegido. El período cargado manda; la ficha
+ * (snapshot) sólo se usa si el período no está cargado o la API vieja no informa `paquete_ia` en él, y
+ * nunca para inferir el cargo histórico de un período que dice `paquete_ia: null`.
+ *
+ * - Con factura emitida en el período: el importe confirmado de la factura (`importe_total`) y `facturado`.
+ * - Con paquete de IA sin cotización: importe null (no se cae a la base del ERP) y `sin_cotizacion`.
+ *
+ * @param {{monto_esperado: *, paquete_ia: *, factura: *}|null|undefined} periodo estado del mes elegido
+ * @param {{total_mensualidad: number, paquete_ia: *, total_con_paquete_ia: (number|null)}} ficha lo último del snapshot
+ * @returns {{importe: (number|null), paquete: *, facturado: boolean, sin_cotizacion: boolean}}
+ */
+export function total_a_facturar(periodo, ficha) {
+  const factura = periodo && periodo.factura
+  if (factura && factura.importe_total !== null && factura.importe_total !== undefined && Number.isFinite(Number(factura.importe_total))) {
+    return { importe: Number(factura.importe_total), paquete: periodo.paquete_ia === undefined ? null : periodo.paquete_ia, facturado: true, sin_cotizacion: false }
+  }
+  const del_periodo = !!periodo && periodo.paquete_ia !== undefined
+  const paquete = del_periodo ? periodo.paquete_ia : ficha.paquete_ia
+  // Con el paquete del período en null el total es la base: no se usa el total con paquete de la ficha actual.
+  const total = !del_periodo && ficha.total_con_paquete_ia !== null && ficha.total_con_paquete_ia !== undefined
+    ? ficha.total_con_paquete_ia
+    : ficha.total_mensualidad
+  const importe = monto_esperado_para_pago(periodo || null, { total_mensualidad: total, paquete_ia: paquete })
+  return { importe: importe, paquete: paquete === undefined ? null : paquete, facturado: false, sin_cotizacion: importe === null && !!paquete }
+}

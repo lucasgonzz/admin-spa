@@ -4,6 +4,7 @@ import {
 	desglose_paquete,
 	formatear_cotizacion,
 	monto_esperado_para_pago,
+	total_a_facturar,
 	normalizar_cotizacion,
 	texto_origen,
 	validar_cotizacion_manual,
@@ -70,4 +71,37 @@ test('el monto esperado del pago no cae a la base si el paquete de IA no tiene c
 	assert.equal(monto_esperado_para_pago({ monto_esperado: null }, { total_mensualidad: 50000, paquete_ia: { nombre: 'Pro', importe: 60000 } }), 50000)
 	assert.equal(monto_esperado_para_pago(null, { total_mensualidad: 50000, paquete_ia: { nombre: 'Pro', importe: null } }), null)
 	assert.equal(monto_esperado_para_pago({ monto_esperado: 0 }, fila), 0, 'un cero real no se confunde con faltante')
+})
+
+const ficha = { total_mensualidad: 100, paquete_ia: { nombre: 'IA', importe: 50 }, total_con_paquete_ia: 150 }
+
+test('total a facturar: el período con paquete manda sobre la ficha', () => {
+	const r = total_a_facturar({ monto_esperado: 130, paquete_ia: { nombre: 'IA', importe: 30 }, factura: null }, ficha)
+	assert.equal(r.importe, 130)
+	assert.equal(r.facturado, false)
+	assert.equal(r.paquete.importe, 30)
+})
+
+test('total a facturar: paquete sin tasa en el período da null explícito, no la base', () => {
+	const r = total_a_facturar({ monto_esperado: null, paquete_ia: { nombre: 'IA', importe: null }, factura: null }, ficha)
+	assert.equal(r.importe, null)
+	assert.equal(r.sin_cotizacion, true)
+})
+
+test('total a facturar: período con paquete_ia null no hereda el paquete de la ficha actual', () => {
+	const r = total_a_facturar({ monto_esperado: null, paquete_ia: null, factura: null }, ficha)
+	assert.equal(r.importe, 100)
+	assert.equal(r.paquete, null)
+})
+
+test('total a facturar: con factura se respeta el importe confirmado', () => {
+	const r = total_a_facturar({ monto_esperado: 130, paquete_ia: null, factura: { importe_total: '120.5' } }, ficha)
+	assert.equal(r.importe, 120.5)
+	assert.equal(r.facturado, true)
+})
+
+test('total a facturar: sin período cargado usa la ficha; sin paquete en la ficha, la base', () => {
+	assert.equal(total_a_facturar(null, ficha).importe, 150)
+	assert.equal(total_a_facturar(null, { total_mensualidad: 100, paquete_ia: undefined, total_con_paquete_ia: null }).importe, 100)
+	assert.equal(total_a_facturar(null, { total_mensualidad: 100, paquete_ia: { nombre: 'IA', importe: null }, total_con_paquete_ia: null }).importe, null)
 })
