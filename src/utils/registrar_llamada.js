@@ -38,7 +38,7 @@ export const RESULTADOS = [
 
 /**
  * Paquetes de implementación que se pueden contratar (misión embudo-juan-pipeline, E2): las claves de
- * `PreciosVigentesSettings::implementaciones.items` de la API. Agentes Lite no tiene implementación, por
+ * `PreciosVigentesSettings::implementaciones.items` de la API. el paquete lite (agente personal) no tiene implementación, por
  * eso no figura. La ficha del cliente usa esta misma lista.
  *
  * @type {Array<{value: string, label: string}>}

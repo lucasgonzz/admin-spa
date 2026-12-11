@@ -427,7 +427,7 @@ export default {
       }
       const saludos = {
         cc_prueba_primer_recorrido_soporte: 'Bienvenida de Martín',
-        cc_prueba_primer_recorrido_asistente: 'Bienvenida del asistente personal',
+        cc_prueba_primer_recorrido_asistente: 'Bienvenida del agente personal',
       }
       if (saludos[envio.plantilla]) {
         return saludos[envio.plantilla] + (envio.canal === 'sistema' ? ' (sistema)' : ' (WhatsApp)')
