@@ -105,3 +105,35 @@ test('total a facturar: sin período cargado usa la ficha; sin paquete en la fic
 	assert.equal(total_a_facturar(null, { total_mensualidad: 100, paquete_ia: undefined, total_con_paquete_ia: null }).importe, 100)
 	assert.equal(total_a_facturar(null, { total_mensualidad: 100, paquete_ia: { nombre: 'IA', importe: null }, total_con_paquete_ia: null }).importe, null)
 })
+
+/**
+ * Misión paquete-ia-tabla-ficha: fila «Agentes Plus» y total estimado de la tabla de conceptos de la
+ * ficha (MensualidadTab). El importe en pesos lo manda el backend: no se reconvierte con el USD.
+ */
+test('tabla de la ficha: el paquete suma su importe al total y conserva los centavos', async () => {
+	const modulo = await import('../../src/components/cobranzas/cotizacion_ia.js')
+	const r = modulo.desglose_tabla_ficha(81000, { nombre: 'Agentes Plus', precio_usd: 14.5, cotizacion: 1463.1, importe: 21214.8 })
+	assert.equal(r.fila.nombre, 'Agentes Plus')
+	assert.equal(r.fila.importe, 21214.8)
+	assert.equal(r.fila.sin_cotizacion, false)
+	assert.equal(r.total, 102214.8)
+	assert.equal(r.con_paquete, true)
+})
+
+test('tabla de la ficha: paquete sin cotización deja el total pendiente, sin sumar cero', async () => {
+	const modulo = await import('../../src/components/cobranzas/cotizacion_ia.js')
+	const r = modulo.desglose_tabla_ficha(81000, { nombre: 'Agentes Plus', precio_usd: 14.5, cotizacion: null, importe: null })
+	assert.equal(r.fila.sin_cotizacion, true)
+	assert.equal(r.fila.importe, null)
+	assert.equal(r.total, null)
+})
+
+test('tabla de la ficha: sin paquete o con API vieja conserva la base', async () => {
+	const modulo = await import('../../src/components/cobranzas/cotizacion_ia.js')
+	for (const paquete of [null, undefined]) {
+		const r = modulo.desglose_tabla_ficha(81000, paquete)
+		assert.equal(r.fila, null)
+		assert.equal(r.total, 81000)
+		assert.equal(r.con_paquete, false)
+	}
+})
