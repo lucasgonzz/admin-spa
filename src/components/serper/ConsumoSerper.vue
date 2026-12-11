@@ -27,7 +27,7 @@
       </div>
       <p class="small text-muted">{{ payload.nota }}</p>
       <div class="row g-3 mb-3">
-        <div v-if="!clientId" class="col-12"><div class="serper-panel"><h3 class="h6">Por negocio</h3><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Negocio</th><th class="text-end">Consultas</th><th class="text-end">Créditos confirmados</th><th class="text-end">Sin confirmar</th><th class="text-end">Fallos</th></tr></thead><tbody><tr v-for="fila in payload.por_cliente" :key="fila.client_id"><td>{{ nombreCliente(fila.client_id) }}</td><td class="text-end">{{ numero(fila.attempts) }}</td><td class="text-end">{{ numero(fila.credits) }}</td><td class="text-end">{{ numero(fila.unknown_credit_events) }}</td><td class="text-end">{{ numero(fila.failed) }}</td></tr><tr v-if="!payload.por_cliente.length"><td colspan="5" class="text-muted">Sin consultas para este período.</td></tr></tbody></table></div></div></div>
+        <div v-if="!clientId" class="col-12"><div class="serper-panel"><h3 class="h6">Por negocio</h3><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Negocio</th><th class="text-end">Consultas</th><th class="text-end">Créditos confirmados</th><th class="text-end">Sin confirmar</th><th class="text-end">Fallos</th><th v-if="conCostoPorNegocio" class="text-end">US$</th></tr></thead><tbody><tr v-for="fila in payload.por_cliente" :key="fila.client_id"><td>{{ nombreCliente(fila.client_id) }}</td><td class="text-end">{{ numero(fila.attempts) }}</td><td class="text-end">{{ numero(fila.credits) }}</td><td class="text-end">{{ numero(fila.unknown_credit_events) }}</td><td class="text-end">{{ numero(fila.failed) }}</td><td v-if="conCostoPorNegocio" class="text-end text-nowrap">{{ usd(fila.cost_usd) }}</td></tr><tr v-if="!payload.por_cliente.length"><td :colspan="conCostoPorNegocio ? 6 : 5" class="text-muted">Sin consultas para este período.</td></tr></tbody></table></div></div></div>
         <div class="col-12 col-xl-6"><div class="serper-panel h-100"><h3 class="h6">Por proceso</h3><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Proceso / búsqueda</th><th class="text-end">Consultas</th><th class="text-end">Créditos</th><th class="text-end">Sin confirmar</th></tr></thead><tbody><tr v-for="fila in payload.por_proceso" :key="fila.process + fila.endpoint"><td class="serper-wrap">{{ nombreProceso(fila.process) }}<small class="d-block text-muted">{{ fila.endpoint === 'images' ? 'Imágenes' : 'Web' }}</small></td><td class="text-end">{{ numero(fila.attempts) }}</td><td class="text-end">{{ numero(fila.credits) }}</td><td class="text-end">{{ numero(fila.unknown_credit_events) }}</td></tr><tr v-if="!payload.por_proceso.length"><td colspan="4" class="text-muted">Sin consultas.</td></tr></tbody></table></div></div></div>
         <div class="col-12 col-xl-6"><div class="serper-panel h-100"><h3 class="h6">Por usuario</h3><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Usuario</th><th class="text-end">Consultas</th><th class="text-end">Créditos</th><th class="text-end">Sin confirmar</th></tr></thead><tbody><tr v-for="fila in payload.por_usuario" :key="fila.client_id + '-' + fila.auth_user_id"><td>{{ fila.auth_user_name || (fila.auth_user_id ? 'Usuario ' + fila.auth_user_id : 'Proceso automático') }}<small class="text-muted d-block">{{ !clientId ? nombreCliente(fila.client_id) : '' }}{{ fila.auth_user_id ? ' · ID ' + fila.auth_user_id : '' }}</small></td><td class="text-end">{{ numero(fila.attempts) }}</td><td class="text-end">{{ numero(fila.credits) }}</td><td class="text-end">{{ numero(fila.unknown_credit_events) }}</td></tr><tr v-if="!payload.por_usuario.length"><td colspan="4" class="text-muted">Sin consultas.</td></tr></tbody></table></div></div></div>
         <div class="col-12"><div class="serper-panel"><h3 class="h6">Por día</h3><div class="serper-dias"><div v-for="dia in payload.por_dia" :key="dia.date" class="serper-dia"><span class="small">{{ fechaDia(dia.date) }}</span><div class="serper-barra"><span :style="{ width: Math.max(2, dia.attempts / pico * 100) + '%' }" /></div><span class="small text-nowrap">{{ numero(dia.attempts) }} consultas · {{ numero(dia.credits) }} créditos</span></div><p v-if="!payload.por_dia.length" class="text-muted small mb-0">Sin consultas.</p></div></div></div>
@@ -43,6 +43,7 @@
 
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
+import { usd_serper_visible } from '@/components/client/tokens/serper_del_mes'
 
 let siguienteId = 0
 export default {
@@ -60,8 +61,12 @@ export default {
         { label: 'Créditos confirmados', value: this.numero(t.credits) },
         { label: 'Consultas sin créditos confirmados', value: conocido ? this.numero(t.unknown_credit_events) : '—' },
         { label: 'Consultas fallidas', value: conocido ? this.numero(t.failed) : '—' },
-      ]
+      ].concat(this.conCosto ? [{ label: 'Costo', value: this.usd(this.payload.cost_usd) }] : [])
     },
+    // true si admin-api ya manda el costo en dólares (`cost_usd`, null sin telemetría); con uno viejo no se muestra la cifra.
+    conCosto() { return this.payload && Object.prototype.hasOwnProperty.call(this.payload, 'cost_usd') },
+    // true si alguna fila de «Por negocio» trae `cost_usd`: sólo entonces se dibuja la columna US$.
+    conCostoPorNegocio() { return (this.payload.por_cliente || []).some(f => f && f.cost_usd !== undefined) },
     sinReportes() { return (this.payload.clientes || []).filter(c => !c.has_telemetry).length },
     pico() { return Math.max(1, ...this.payload.por_dia.map(d => d.attempts)) },
   },
@@ -92,6 +97,8 @@ export default {
         .catch(error => { if (request === this.requestId) { this.error = resolve_error_message(error); this.payload = null } })
         .finally(() => { if (request === this.requestId) this.loading = false })
     },
+    // Dólares con hasta cuatro decimales; null (sin telemetría) se ve como guion, nunca como cero.
+    usd(n) { return usd_serper_visible(n) },
     numero(n) { return n === null || n === undefined ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 4 }) },
     nombreCliente(id) { const c = [...this.opcionesClientes, ...(this.payload.clientes || [])].find(c => Number(c.id) === Number(id)); return c ? c.name : 'Negocio ' + id },
     nombreProceso(p) { return ({ product_facts: 'Ficha del producto', barcode_product_facts: 'Ficha del producto', article_images: 'Imágenes de artículos', image_search: 'Búsqueda de imágenes' })[p] || p },

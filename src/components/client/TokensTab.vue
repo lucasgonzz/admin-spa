@@ -97,11 +97,25 @@
                 Del {{ dia_corto(gasto_del_mes.desde) }} al {{ dia_corto(gasto_del_mes.hasta) }}, según la última
                 recolección. El sistema del cliente corta con su propia cuenta, al momento.
               </p>
+              <p v-if="renglon_serper_del_mes" class="tokens-tabla__nota mb-0 mt-1">
+                El gasto incluye {{ usd_serper_visible(renglon_serper_del_mes.costo_usd) }} de búsquedas en internet.
+              </p>
               <p v-if="gasto_modelos_sin_precio_texto" class="tokens-tabla__nota mb-0 mt-1">
                 No incluye {{ gasto_modelos_sin_precio_texto }}: sin precio cargado. El sistema del cliente los
                 cuenta a la tarifa más cara, así que allá el gasto puede dar más alto.
               </p>
             </div>
+
+            <!-- Búsquedas en internet (Serper) del mes: misión serper-cobro-por-negocio. Se muestra con o sin  -->
+            <!-- tope siempre que admin-api mande `gasto_del_mes.serper`; con un admin-api viejo no aparece.    -->
+            <p v-if="renglon_serper_del_mes" class="tokens-serper-mes mt-3 mb-0">
+              <span class="tokens-gasto__rotulo">Búsquedas en internet este mes:</span>
+              <span class="tokens-gasto__valor">
+                {{ numero(renglon_serper_del_mes.consultas) }}
+                {{ renglon_serper_del_mes.consultas === 1 ? 'consulta' : 'consultas' }}
+                · {{ usd_serper_visible(renglon_serper_del_mes.costo_usd) }}
+              </span>
+            </p>
 
             <div class="mt-3">
               <p class="mb-1 small text-muted">{{ plan_sync_texto }}</p>
@@ -274,6 +288,68 @@
       </div>
 
       <!-- ============================================================ -->
+      <!-- Gasto en embeddings de OpenAI, con nombre propio. Ya está     -->
+      <!-- sumado en las tres cifras de arriba: acá sólo se desglosa.   -->
+      <!-- ============================================================ -->
+      <div class="card border-0 tokens-panel mb-4">
+        <div class="card-body">
+          <p class="tokens-panel__titulo mb-3">Embeddings (OpenAI)</p>
+
+          <p v-if="!resumen_embeddings.hay_consumo" class="text-muted small fst-italic mb-0">
+            Sin consumo de embeddings en el período.
+          </p>
+
+          <div v-else>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Total</p>
+                <p class="tokens-embeddings__valor mb-0">{{ costo_visible(resumen_embeddings.costo_usd) }}</p>
+                <!-- En dos renglones: a 360px una línea única se parte por la mitad de un número. -->
+                <p class="tokens-cifra__pie mb-0">
+                  <span class="d-block">{{ numero(resumen_embeddings.tokens) }} tokens</span>
+                  <span class="d-block">{{ numero(resumen_embeddings.llamadas) }} llamadas</span>
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Indexar catálogo</p>
+                <p class="tokens-embeddings__valor mb-0">{{ resumen_embeddings.indexar ? costo_visible(resumen_embeddings.indexar.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.indexar ? numero(resumen_embeddings.indexar.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+              <div class="col-6 col-md-4">
+                <p class="tokens-cifra__rotulo mb-1">Búsqueda</p>
+                <p class="tokens-embeddings__valor mb-0">{{ resumen_embeddings.busqueda ? costo_visible(resumen_embeddings.busqueda.costo_usd) : '—' }}</p>
+                <p class="tokens-cifra__pie mb-0">
+                  {{ resumen_embeddings.busqueda ? numero(resumen_embeddings.busqueda.tokens) + ' tokens' : 'sin consumo' }}
+                </p>
+              </div>
+            </div>
+
+            <p v-if="resumen_embeddings.otros.length > 0" class="tokens-tabla__nota mb-0 mt-2">
+              Otros:
+              <span v-for="(parte, indice) in resumen_embeddings.otros" :key="parte.proceso">
+                {{ indice > 0 ? ', ' : '' }}{{ parte.nombre }} {{ numero(parte.tokens) }} tokens · {{ costo_visible(parte.costo_usd) }}
+              </span>
+            </p>
+
+            <p
+              v-if="resumen_embeddings.modelos_sin_precio.length > 0 && (resumen_embeddings.costo_parcial || resumen_embeddings.costo_usd === null)"
+              class="tokens-tabla__nota mb-0 mt-2"
+            >
+              No incluye {{ resumen_embeddings.modelos_sin_precio.join(', ') }}: sin precio cargado.
+            </p>
+
+            <p class="tokens-tabla__nota mb-0 mt-2">
+              Indexar catálogo: los vectores de cada artículo para buscarlo por significado.
+              Búsqueda: uno por cada consulta, por ejemplo cada respuesta del agente de WhatsApp.
+              Ya están sumados en el total de arriba.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
       <!-- Serie por día. Barras con divs: no se estrena una librería   -->
       <!-- de gráficos para una serie diaria.                           -->
       <!-- ============================================================ -->
@@ -327,7 +403,7 @@
                   </thead>
                   <tbody>
                     <tr v-for="fila in por_proceso" :key="fila.proceso">
-                      <td>{{ fila.proceso || '(sin acción)' }}</td>
+                      <td :title="fila.proceso">{{ nombre_de_proceso(fila.proceso) }}</td>
                       <td class="text-end">{{ numero(fila.llamadas) }}</td>
                       <td class="text-end">{{ numero(fila.tokens) }}</td>
                       <td class="text-end">{{ costo_visible(fila.costo_usd) }}</td>
@@ -539,6 +615,8 @@ import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor, nombre_pensamiento } from '@/utils/ia'
 import ImagePlanCard from './ImagePlanCard.vue'
 import { etiqueta_de_rol } from './tokens/rol_de_persona'
+import { renglon_serper, usd_serper_visible } from './tokens/serper_del_mes'
+import { nombre_de_proceso, resumen_de_embeddings } from './tokens/procesos_ia'
 
 /**
  * Pestaña "Tokens" del detalle del cliente (admin-spa).
@@ -677,6 +755,13 @@ export default {
   },
   computed: {
     /**
+     * Resumen del gasto en embeddings de OpenAI, calculado de `por_proceso`.
+     * @returns {Object} ver `resumen_de_embeddings`
+     */
+    resumen_embeddings() {
+      return resumen_de_embeddings(this.por_proceso)
+    },
+    /**
      * Días del rango completo, con los que no tuvieron consumo rellenados en cero.
      *
      * El backend solo devuelve los días que gastaron algo; un gráfico con los huecos tapados
@@ -773,6 +858,14 @@ export default {
      */
     muestra_gasto_del_mes() {
       return this.tope_gasto_elegido > 0 && this.gasto_del_mes !== null
+    },
+    /**
+     * Renglón de búsquedas en internet (Serper) del mes: {consultas, costo_usd}, o null si admin-api
+     * todavía no manda `gasto_del_mes.serper` (versión vieja). No depende de que haya tope.
+     * @returns {{consultas: number, costo_usd: number}|null}
+     */
+    renglon_serper_del_mes() {
+      return renglon_serper(this.gasto_del_mes)
     },
     /**
      * Qué parte del tope se gastó, en porcentaje entero y sin techo: 112 % es un dato que se tiene que
@@ -916,6 +1009,14 @@ export default {
     this.inicializar_plan()
   },
   methods: {
+    /**
+     * Nombre legible de un proceso de IA (cae al slug si es nuevo, '(sin acción)' si viene vacío).
+     * @param {string|null} proceso
+     * @returns {string}
+     */
+    nombre_de_proceso(proceso) {
+      return nombre_de_proceso(proceso)
+    },
     /**
      * Etiqueta «Dueño» / «Empleado» de una fila de "Por persona" ('' si no hay rol).
      * @param {Object} fila
@@ -1258,6 +1359,14 @@ export default {
       return Number(valor || 0).toLocaleString('es-AR')
     },
     /**
+     * Dólares de Serper con hasta cuatro decimales (US$ 0,011), usado en el renglón de búsquedas.
+     * @param {number|null} valor
+     * @returns {string}
+     */
+    usd_serper_visible(valor) {
+      return usd_serper_visible(valor)
+    },
+    /**
      * Costo en dólares, listo para mostrar.
      *
      * 🔴 `null` NO se muestra como cero: se muestra como un guion. Cero significa "no costó nada"
@@ -1523,6 +1632,14 @@ export default {
   letter-spacing: -0.02em;
 }
 
+/* Cifras del panel de embeddings: más chicas que las tarjetas del total, con el mismo peso. */
+.tokens-embeddings__valor {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
 .tokens-cifra__pie {
   font-size: 0.75rem;
   color: #6c757d;
@@ -1665,6 +1782,14 @@ export default {
   font-weight: 600;
 }
 
+.tokens-serper-mes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  row-gap: 0.1rem;
+}
+
 .tokens-gasto__barra {
   height: 0.5rem;
   background: #f2f2f4;
@@ -1701,6 +1826,10 @@ export default {
 @media (max-width: 575.98px) {
   .tokens-cifra__valor {
     font-size: 1.4rem;
+  }
+
+  .tokens-embeddings__valor {
+    font-size: 1.25rem;
   }
 
   .tokens-serie__pista {

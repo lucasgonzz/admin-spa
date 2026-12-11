@@ -89,6 +89,7 @@ const MENU_LAYOUT = [
   'inicio',
   'local',
   'leads',
+  'diagnosticos',
   'pipelines',
   'support',
   {

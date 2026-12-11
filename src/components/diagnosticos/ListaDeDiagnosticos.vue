@@ -1,0 +1,189 @@
+<template>
+  <div class="diagnosticos-lista">
+    <p v-if="!cuestionarios.length && !cargando" class="text-muted small my-4 text-center">
+      Nadie completó el diagnóstico con estos filtros.
+    </p>
+
+    <!-- Escritorio (>= 992 px): tabla con las columnas del módulo. -->
+    <div v-if="cuestionarios.length" class="d-none d-lg-block table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Nombre / Negocio</th>
+            <th>WhatsApp</th>
+            <th>Resultado</th>
+            <th>Reunión</th>
+            <th>Lead</th>
+            <th class="text-end">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="fila in cuestionarios" :key="fila.id">
+            <td class="text-nowrap small">{{ fecha(fila) }}</td>
+            <td>
+              <div class="fw-semibold text-break">{{ fila.contacto.nombre || '—' }}</div>
+              <div class="small text-muted text-break">{{ fila.contacto.negocio || '—' }}</div>
+              <span v-if="fila.ensayo" class="badge text-bg-light border">Ensayo</span>
+            </td>
+            <td class="text-nowrap small">{{ fila.contacto.whatsapp || '—' }}</td>
+            <td>
+              <span class="diagnosticos-badge" :class="clase_del_resultado(fila.resultado)">{{ fila.resultado_label || fila.resultado }}</span>
+              <div v-if="fila.motivo_label" class="small text-muted">{{ fila.motivo_label }}</div>
+            </td>
+            <td class="small">{{ texto_reunion(fila) || '—' }}</td>
+            <td class="small">{{ texto_del_lead(fila.lead) }}</td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-sm" @click="$emit('ver', fila)">Ver respuestas</button>
+              <a
+                v-if="enlace(fila)"
+                class="btn btn-success btn-sm ms-1"
+                :href="enlace(fila)"
+                target="_blank"
+                rel="noopener"
+              >WhatsApp</a>
+              <router-link v-if="ficha(fila)" class="btn btn-outline-secondary btn-sm ms-1" :to="ficha(fila)">Ficha</router-link>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Teléfono y tablet (< 992 px): una tarjeta por registro con lo mismo apilado. -->
+    <div v-if="cuestionarios.length" class="d-lg-none">
+      <div v-for="fila in cuestionarios" :key="fila.id" class="card mb-2">
+        <div class="card-body py-2 px-3">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="diagnosticos-badge" :class="clase_del_resultado(fila.resultado)">{{ fila.resultado_label || fila.resultado }}</span>
+            <span v-if="fila.ensayo" class="badge text-bg-light border">Ensayo</span>
+            <span class="small text-muted ms-auto">{{ fecha(fila) }}</span>
+          </div>
+          <div class="fw-semibold text-break">{{ fila.contacto.nombre || '—' }}</div>
+          <div class="small text-muted text-break">{{ fila.contacto.negocio || '—' }}</div>
+          <div v-if="fila.motivo_label" class="small text-muted">{{ fila.motivo_label }}</div>
+          <div class="small mt-1">{{ fila.contacto.whatsapp || '—' }}</div>
+          <div v-if="texto_reunion(fila)" class="small">{{ texto_reunion(fila) }}</div>
+          <div class="small text-muted">{{ texto_del_lead(fila.lead) }}</div>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-outline-primary diagnosticos-lista__accion" @click="$emit('ver', fila)">Ver respuestas</button>
+            <a
+              v-if="enlace(fila)"
+              class="btn btn-success diagnosticos-lista__accion"
+              :href="enlace(fila)"
+              target="_blank"
+              rel="noopener"
+            >WhatsApp</a>
+            <router-link v-if="ficha(fila)" class="btn btn-outline-secondary diagnosticos-lista__accion" :to="ficha(fila)">Ficha</router-link>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <view-pagination
+      :page="pagina"
+      :total_pages="ultima_pagina"
+      :total_results="total"
+      :per_page="por_pagina"
+      :loading="cargando"
+      @paginate="$emit('paginar', $event)"
+    />
+  </div>
+</template>
+
+<script>
+import ViewPagination from '@/common-vue/components/view/Pagination.vue'
+import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
+import { enlace_de_whatsapp, ruta_de_la_ficha, texto_del_lead } from '@/utils/diagnosticos'
+import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
+
+/**
+ * Lista de diagnósticos: tabla en escritorio y tarjetas en teléfono/tablet. No pide nada: recibe la página
+ * ya cargada y emite `ver` (abrir el detalle) y `paginar` (cambiar de página).
+ */
+export default {
+  name: 'ListaDeDiagnosticos',
+  components: { ViewPagination },
+  props: {
+    /** Registros de la página actual (forma de C5 más `lead_id` y `lead`). */
+    cuestionarios: { type: Array, default: () => [] },
+    /** Página actual (1 en adelante). */
+    pagina: { type: Number, default: 1 },
+    /** Última página. */
+    ultima_pagina: { type: Number, default: 1 },
+    /** Total de registros con los filtros vigentes. */
+    total: { type: Number, default: 0 },
+    /** Registros por página. */
+    por_pagina: { type: Number, default: 25 },
+    /** Hay un pedido en vuelo. */
+    cargando: { type: Boolean, default: false },
+  },
+  emits: ['ver', 'paginar'],
+  methods: {
+    clase_del_resultado,
+    texto_del_lead,
+    /**
+     * Fecha del envío en hora argentina.
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string}
+     */
+    fecha(fila) {
+      return formatear_fecha_argentina(fila.created_at) || '—'
+    },
+    /**
+     * Texto de la reunión que pidió ('' si no pidió).
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string}
+     */
+    texto_reunion(fila) {
+      return texto_de_la_reunion(fila.reunion)
+    },
+    /**
+     * Enlace de WhatsApp del contacto ('' si no hay teléfono usable).
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string}
+     */
+    enlace(fila) {
+      return enlace_de_whatsapp(fila.contacto ? fila.contacto.whatsapp : '')
+    },
+    /**
+     * Ubicación de la ficha del lead (null si el registro no tiene lead).
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {Object|null}
+     */
+    ficha(fila) {
+      return ruta_de_la_ficha(fila.lead)
+    },
+  },
+}
+</script>
+
+<style scoped>
+.diagnosticos-badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+.cuestionario-badge--calificado {
+  background: #198754;
+}
+.cuestionario-badge--tibio {
+  background: #b7791f;
+}
+.cuestionario-badge--descalificado,
+.cuestionario-badge--desconocido {
+  background: #6c757d;
+}
+/* Botones de las tarjetas: al menos 44 px de alto para el dedo. */
+.diagnosticos-lista__accion {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+</style>
