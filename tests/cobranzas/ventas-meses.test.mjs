@@ -222,15 +222,18 @@ test('CA2 si hay vencimiento válido manda sobre el período', () => {
 
 // ───────────────────────── CA3: tabla, tarjetas, filtros, monedas, comisiones ─────────────────────────
 
-test('CA3 una venta con dos cuotas en los meses elegidos se cuenta y se suma una sola vez, por su importe completo', () => {
+// Actualizado por el pedido de cobranza-ventas-totales-cuotas (CA9): antes exigía la venta completa (300/100/200);
+// ahora las tarjetas suman solo las cuotas de los meses elegidos, y la tabla sigue mostrando la venta completa.
+test('CA3 una venta con dos cuotas en los meses elegidos se cuenta una vez y las tarjetas suman solo esas cuotas', () => {
   const a = venta([cuota('2026-10-10', 100, 100), cuota('2026-11-10', 100, 0), cuota('2027-02-10', 100, 0)])
   const vm = crear_vista([cliente(1, 'Uno', [a])])
   alternar(vm, '2026-10')
   alternar(vm, '2026-11')
   assert.equal(vm.cantidad_ventas_visibles, 1)
-  assert.deepEqual(vm.totales.total, { USD: 300 })
+  assert.deepEqual(vm.totales.total, { USD: 200 })
   assert.deepEqual(vm.totales.cobrado, { USD: 100 })
-  assert.deepEqual(vm.totales.pendiente, { USD: 200 })
+  assert.deepEqual(vm.totales.pendiente, { USD: 100 })
+  assert.equal(vm.resumen_de(vm.clientes_visibles[0].ventas_visibles[0]).total, 300)
 })
 
 test('CA3 tabla y tarjetas comparten las ventas visibles', () => {
@@ -259,7 +262,10 @@ test('CA3 respeta los filtros de producto y de cliente combinados con los meses'
   assert.deepEqual(vm.totales.total, { USD: 200 })
 })
 
-test('CA3 las comisiones conservan sus cifras y su moneda de la venta completa', () => {
+// Actualizado por el pedido de cobranza-ventas-totales-cuotas (CA9): antes exigía la comisión de la venta completa
+// (a_pagar USD 15 / por_liberar USD 15 y ARS 150); ahora se asigna por cuota: la cuota pagada de octubre lleva el
+// a_pagar y la de noviembre (fuera del mes elegido) se lleva el por_liberar.
+test('CA3 las comisiones se asignan por cuota: solo suma la parte de las cuotas de los meses elegidos', () => {
   const comision = (total, a_pagar, por_liberar, moneda) => ({ vendedor_admin_id: 7, vendedor_nombre: 'Vera', porcentaje: 15, total: total, a_pagar: a_pagar, por_liberar: por_liberar, moneda: moneda })
   const usd = venta([cuota('2026-10-10', 100, 100), cuota('2026-11-10', 100, 0)], { comision: comision(30, 15, 15, 'USD') })
   const ars = venta([cuota('2026-10-10', 1000, 0)], { moneda: 'ARS', comision: comision(150, 0, 150, 'ARS') })
@@ -267,7 +273,7 @@ test('CA3 las comisiones conservan sus cifras y su moneda de la venta completa',
   const vm = crear_vista([cliente(1, 'Uno', [usd, ars, fuera])])
   alternar(vm, '2026-10')
   assert.deepEqual(vm.totales.a_pagar, { USD: 15, ARS: 0 })
-  assert.deepEqual(vm.totales.por_liberar, { USD: 15, ARS: 150 })
+  assert.deepEqual(vm.totales.por_liberar, { USD: 0, ARS: 150 })
 })
 
 // ───────────────────────── CA4: sin selección y mes vacío ─────────────────────────
@@ -311,4 +317,187 @@ test('CA4 un mes sin ventas da estado vacío (hay filtros, ningún cliente) y ci
   ;['total', 'cobrado', 'pendiente', 'por_cobrar', 'en_espera', 'a_pagar', 'por_liberar'].forEach((clave) => {
     assert.equal(vm.hay_valor(vm.totales[clave]), false, clave + ' no debería tener saldo')
   })
+})
+
+// ───────────── Tarjetas por cuota con meses (misión cobranza-ventas-totales-cuotas) ─────────────
+// Con meses, las 4 tarjetas suman solo las cuotas incluidas; la tabla sigue con ventas completas. Contadores globales
+// (números): totales.cuotas, totales.cuotas_por_cobrar, totales.cuotas_en_espera. Importes por moneda.
+
+/** Mapa por moneda sin las claves en cero: no ata los tests a si la clave existe con 0 o no. */
+function sin_ceros(mapa) {
+  const limpio = {}
+  Object.keys(mapa || {}).forEach((moneda) => { if (mapa[moneda] !== 0) limpio[moneda] = mapa[moneda] })
+  return limpio
+}
+
+/** Comisión como la manda la API (a_pagar ya neto de pagos y anticipos). */
+function con_comision(total, a_pagar, por_liberar, moneda, extra) {
+  return Object.assign({ vendedor_admin_id: 7, vendedor_nombre: 'Vera', porcentaje: 15, total: total, liberada: 0, pagada: 0, a_pagar: a_pagar, por_liberar: por_liberar, moneda: moneda }, extra || {})
+}
+
+/** Totales de la vista real con esos clientes, meses y check, en una instancia nueva. */
+function totales_de(clientes, meses, solo_pendientes) {
+  const vm = crear_vista(clientes)
+  vm.solo_pendientes = !!solo_pendientes
+  meses.forEach((mes) => alternar(vm, mes))
+  return vm.totales
+}
+
+test('CA1 Todos conserva las cifras de venta completa con comisión y check, y volver a Todos las recupera', () => {
+  const resumen = (total, cobrado, por_cobrar, en_espera) => ({ total: total, cobrado: cobrado, pendiente: total - cobrado, por_cobrar: por_cobrar, en_espera: en_espera })
+  const a = venta([cuota('2026-12-10', 100, 100), cuota('2027-01-10', 100, 0)], { resumen: resumen(200, 100, 100, 0), comision: con_comision(30, 15, 15, 'USD') })
+  const b = venta([cuota('2026-11-10', 300, 0)], { resumen: resumen(300, 0, 0, 300) })
+  const c = venta([cuota('2026-12-10', 1000, 0)], { moneda: 'ARS', resumen: resumen(1000, 0, 1000, 0), comision: con_comision(150, 0, 150, 'ARS') })
+  const pagada = venta([cuota('2026-10-10', 50, 50)], { resumen: resumen(50, 50, 0, 0) })
+  const vm = crear_vista([cliente(1, 'Uno', [a, b, c, pagada])])
+  const esperado = (sin_pagada) => ({
+    total: { USD: sin_pagada ? 500 : 550, ARS: 1000 },
+    cobrado: { USD: sin_pagada ? 100 : 150 },
+    pendiente: { USD: 400, ARS: 1000 },
+    por_cobrar: { USD: 100, ARS: 1000 },
+    en_espera: { USD: 300 },
+    a_pagar: { USD: 15 },
+    por_liberar: { USD: 15, ARS: 150 },
+  })
+  const leer = () => {
+    const leido = {}
+    Object.keys(esperado(false)).forEach((clave) => { leido[clave] = sin_ceros(vm.totales[clave]) })
+    return leido
+  }
+  assert.deepEqual(leer(), esperado(false))
+  vm.solo_pendientes = true
+  assert.deepEqual(leer(), esperado(true))
+  vm.solo_pendientes = false
+  alternar(vm, '2026-12')
+  assert.notDeepEqual(leer(), esperado(false))
+  limpiar(vm)
+  assert.deepEqual(leer(), esperado(false))
+})
+
+test('CA2 con meses la tabla conserva las ventas completas aunque las tarjetas sumen solo cuotas', () => {
+  const a = venta([cuota('2026-12-10', 100, 0), cuota('2026-12-20', 100, 40), cuota('2027-01-10', 100, 0)])
+  const vm = crear_vista([cliente(1, 'Uno', [a])])
+  const antes = vm.resumen_de(a)
+  alternar(vm, '2026-12')
+  const fila = vm.clientes_visibles[0].ventas_visibles[0]
+  assert.equal(fila.id, a.id)
+  assert.equal(fila.cuotas.length, 3)
+  assert.deepEqual(vm.resumen_de(fila), antes)
+  assert.equal(vm.resumen_de(fila).total, 300)
+  assert.equal(vm.totales.cuotas, 2)
+})
+
+test('CA4 diciembre: varias cuotas de una misma venta, parcial, dudoso de cliente y de venta, y dos monedas', () => {
+  // v1: dos cuotas de diciembre (una sin pago, una parcial) + enero fuera. v2: venta dudosa, una impaga y una pagada.
+  // v3: cliente dudoso, parcial. v4: ARS, diciembre impaga + noviembre fuera.
+  const v1 = venta([cuota('2026-12-05', 100, 0), cuota('2026-12-20', 100, 40), cuota('2027-01-05', 100, 0)])
+  const v2 = venta([cuota('2026-12-05', 80, 0), cuota('2026-12-15', 20, 20)], { cobro_dudoso: true })
+  const v3 = venta([cuota('2026-12-10', 60, 10)])
+  const v4 = venta([cuota('2026-12-10', 1000, 0), cuota('2026-11-10', 500, 0)], { moneda: 'ARS' })
+  const dudoso = Object.assign(cliente(2, 'Dudoso', [v3]), { cobro_dudoso: true })
+  const t = totales_de([cliente(1, 'Normal', [v1, v2, v4]), dudoso], ['2026-12'], false)
+  assert.deepEqual(sin_ceros(t.total), { USD: 360, ARS: 1000 })
+  assert.deepEqual(sin_ceros(t.cobrado), { USD: 70 })
+  assert.deepEqual(sin_ceros(t.pendiente), { USD: 290, ARS: 1000 })
+  assert.deepEqual(sin_ceros(t.por_cobrar), { USD: 160, ARS: 1000 })
+  assert.deepEqual(sin_ceros(t.en_espera), { USD: 130 })
+  assert.equal(t.cuotas, 6)
+  assert.equal(t.cuotas_por_cobrar, 3)
+  assert.equal(t.cuotas_en_espera, 2)
+})
+
+test('CA5 el check excluye de las 4 tarjetas cada cuota sin saldo aunque la venta siga visible; sin el check cuentan, con su cobrado real', () => {
+  const a = venta([cuota('2026-12-02', 100, 100), cuota('2026-12-10', 100, 0), cuota('2026-12-20', 100, 30), cuota('2027-01-10', 100, 0)])
+  const b = venta([cuota('2026-12-10', 50, 50)])
+  const c = venta([cuota('2026-12-01', 60, 60), cuota('2026-12-11', 40, 0), cuota('2026-11-11', 500, 0)])
+  const descuento = Object.assign(cuota('2026-12-10', 100, 90), { estado: 'pagada', monto_pendiente: 0 })
+  const d = venta([descuento])
+  const clientes = () => [cliente(1, 'Uno', [a, b, d]), Object.assign(cliente(2, 'Dudoso', [c]), { cobro_dudoso: true })]
+  const sin = totales_de(clientes(), ['2026-12'], false)
+  assert.deepEqual(sin_ceros(sin.total), { USD: 550 })
+  assert.deepEqual(sin_ceros(sin.cobrado), { USD: 330 })
+  assert.deepEqual(sin_ceros(sin.por_cobrar), { USD: 170 })
+  assert.deepEqual(sin_ceros(sin.en_espera), { USD: 40 })
+  assert.equal(sin.cuotas, 7)
+  assert.equal(sin.cuotas_por_cobrar, 2)
+  assert.equal(sin.cuotas_en_espera, 1)
+  const con = totales_de(clientes(), ['2026-12'], true)
+  assert.deepEqual(sin_ceros(con.total), { USD: 240 })
+  assert.deepEqual(sin_ceros(con.cobrado), { USD: 30 })
+  assert.deepEqual(sin_ceros(con.pendiente), { USD: 210 })
+  assert.deepEqual(sin_ceros(con.por_cobrar), { USD: 170 })
+  assert.deepEqual(sin_ceros(con.en_espera), { USD: 40 })
+  assert.equal(con.cuotas, 3)
+  assert.equal(con.cuotas_por_cobrar, 2)
+  assert.equal(con.cuotas_en_espera, 1)
+})
+
+test('CA6 una venta es visible si y solo si aporta al menos una cuota a las tarjetas', () => {
+  const casos = [
+    [cuota('2026-08-10', 100, 0, '2026-07')],
+    [cuota(null, 100, 0, '2027-02')],
+    [cuota('no-es-fecha', 100, 100, '2027-02')],
+    [cuota('2026-12-31', 100, 0), cuota('2027-01-01T00:00:00Z', 100, 100)],
+    [cuota('2026-12-10', 100, 100), cuota('2027-01-10', 100, 0)],
+    [cuota('2026-12-10', 100, 40), cuota('2026-07-10', 100, 100)],
+  ]
+  const meses = ['2026-07', '2026-08', '2026-12', '2027-01', '2027-02']
+  casos.forEach((cuotas, i) => {
+    ;[false, true].forEach((check) => {
+      meses.forEach((mes) => {
+        const vm = crear_vista([cliente(1, 'Uno', [venta(cuotas)])])
+        vm.solo_pendientes = check
+        alternar(vm, mes)
+        const motivo = 'caso ' + i + ' mes ' + mes + (check ? ' con check' : '')
+        assert.equal(vm.cantidad_ventas_visibles === 1, vm.totales.cuotas >= 1, motivo)
+        assert.equal(typeof vm.totales.cuotas, 'number', motivo)
+      })
+    })
+  })
+})
+
+test('CA7 a_pagar se reparte según lo liberado por cuota, sin reaplicar pagos ni reordenar, y los meses disjuntos suman exacto', () => {
+  // Anticipo ya descontado: liberada 30, pagada 20, a_pagar 10,00 sobre tres cuotas pagadas de 100 → 3,33 / 3,34 / 3,33.
+  const tres = () => venta([cuota('2026-10-10', 100, 100), cuota('2026-11-10', 100, 100), cuota('2026-12-10', 100, 100)], { comision: con_comision(30, 10, 0, 'USD', { liberada: 30, pagada: 20 }) })
+  const a_pagar = (meses, check) => totales_de([cliente(1, 'Uno', [tres()])], meses, check).a_pagar
+  assert.deepEqual(sin_ceros(a_pagar(['2026-10'])), { USD: 3.33 })
+  assert.deepEqual(sin_ceros(a_pagar(['2026-11'])), { USD: 3.34 })
+  assert.deepEqual(sin_ceros(a_pagar(['2026-10', '2026-11'])), { USD: 6.67 })
+  assert.deepEqual(sin_ceros(a_pagar(['2026-12'])), { USD: 3.33 })
+  assert.deepEqual(sin_ceros(a_pagar(['2026-10', '2026-11', '2026-12'])), { USD: 10 })
+  // Con el check las cuotas pagadas no suman su parte.
+  assert.deepEqual(sin_ceros(a_pagar(['2026-10', '2026-11'], true)), {})
+})
+
+test('CA8 por_liberar se reparte según lo no liberado; parcial, ceros sin NaN, moneda de la comisión y sin vendedor', () => {
+  // Oct pagada (w 100), nov sin pago (w 0), dic parcial 40 de 100 (w 40): a_pagar 14 → oct 10 / dic 4; por_liberar 16 → nov 10 / dic 6.
+  const mixta = () => venta([cuota('2026-10-10', 100, 100), cuota('2026-11-10', 100, 0), cuota('2026-12-10', 100, 40)], { comision: con_comision(45, 14, 16, 'USD') })
+  const cifras = (clientes, meses, check) => {
+    const t = totales_de(clientes, meses, check)
+    return { a_pagar: sin_ceros(t.a_pagar), por_liberar: sin_ceros(t.por_liberar) }
+  }
+  const una = () => [cliente(1, 'Uno', [mixta()])]
+  assert.deepEqual(cifras(una(), ['2026-10']), { a_pagar: { USD: 10 }, por_liberar: {} })
+  assert.deepEqual(cifras(una(), ['2026-11']), { a_pagar: {}, por_liberar: { USD: 10 } })
+  assert.deepEqual(cifras(una(), ['2026-12']), { a_pagar: { USD: 4 }, por_liberar: { USD: 6 } })
+  assert.deepEqual(cifras(una(), ['2026-10', '2026-11', '2026-12']), { a_pagar: { USD: 14 }, por_liberar: { USD: 16 } })
+  assert.deepEqual(cifras(una(), ['2026-10'], true), { a_pagar: {}, por_liberar: {} })
+  // Centavos en por_liberar: 10,00 sobre tres cuotas sin pago → 3,33 / 3,34 / 3,33; la suma de períodos disjuntos es exacta.
+  const impagas = () => [cliente(1, 'Uno', [venta([cuota('2026-10-10', 100, 0), cuota('2026-11-10', 100, 0), cuota('2026-12-10', 100, 0)], { comision: con_comision(30, 0, 10, 'USD') })])]
+  assert.deepEqual(cifras(impagas(), ['2026-10', '2026-11']).por_liberar, { USD: 6.67 })
+  assert.deepEqual(cifras(impagas(), ['2026-12']).por_liberar, { USD: 3.33 })
+  // Sin cuotas pagadas no hay peso para a_pagar: queda en cero, sin NaN; y todo pagado deja por_liberar en cero.
+  const incoherente = venta([cuota('2026-10-10', 100, 0)], { comision: con_comision(15, 15, 0, 'USD') })
+  const toda_pagada = venta([cuota('2026-10-10', 100, 100)], { comision: con_comision(15, 0, 15, 'USD') })
+  const ceros = totales_de([cliente(1, 'Uno', [incoherente, toda_pagada])], ['2026-10'], false)
+  ;['a_pagar', 'por_liberar'].forEach((clave) => {
+    Object.keys(ceros[clave]).forEach((moneda) => assert.ok(Number.isFinite(ceros[clave][moneda]), clave + ' ' + moneda + ' no es finito'))
+  })
+  // Moneda: las cuotas usan la de la venta (ARS) y la comisión la suya (USD); una venta sin vendedor no suma comisión.
+  const ars = venta([cuota('2026-12-10', 1000, 1000), cuota('2027-01-10', 1000, 0)], { moneda: 'ARS', comision: con_comision(20, 10, 10, 'USD') })
+  const sin_vendedor = venta([cuota('2026-12-10', 100, 100)], { comision: con_comision(15, 99, 99, 'USD', { vendedor_admin_id: null }) })
+  const t = totales_de([cliente(1, 'Uno', [ars, sin_vendedor])], ['2026-12'], false)
+  assert.deepEqual(sin_ceros(t.total), { ARS: 1000, USD: 100 })
+  assert.deepEqual(sin_ceros(t.a_pagar), { USD: 10 })
+  assert.deepEqual(sin_ceros(t.por_liberar), {})
 })
