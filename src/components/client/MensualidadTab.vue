@@ -269,11 +269,21 @@
                     <td>{{ form.tiene_tienda_nube ? 1 : 0 }}</td>
                     <td>${{ format_numero(desglose.tienda_nube) }}</td>
                   </tr>
+                  <!-- Paquete de IA (snapshot del backend): el importe en pesos ya viene calculado, no se reconvierte con el USD -->
+                  <tr v-if="tabla_ficha.fila">
+                    <td>{{ tabla_ficha.fila.nombre }}</td>
+                    <td>{{ tabla_ficha.fila.precio_usd !== null ? 'US$ ' + formatear_cotizacion(tabla_ficha.fila.precio_usd) : '—' }}</td>
+                    <td>1</td>
+                    <td v-if="!tabla_ficha.fila.sin_cotizacion">${{ formatear_cotizacion(tabla_ficha.fila.importe) }}</td>
+                    <td v-else class="text-danger-emphasis fw-semibold">Cotización no disponible</td>
+                  </tr>
                 </tbody>
                 <tfoot>
                   <tr class="table-primary fw-bold">
-                    <td colspan="3">Total mensualidad (calculado localmente)</td>
-                    <td>${{ format_numero(total_local) }}</td>
+                    <td colspan="3">{{ tabla_ficha.con_paquete ? 'Total mensualidad estimada' : 'Total mensualidad (calculado localmente)' }}</td>
+                    <td v-if="tabla_ficha.total === null">Pendiente de cotización</td>
+                    <td v-else-if="tabla_ficha.con_paquete">${{ formatear_cotizacion(tabla_ficha.total) }}</td>
+                    <td v-else>${{ format_numero(total_local) }}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -906,7 +916,7 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
-import { desglose_paquete, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
+import { desglose_paquete, desglose_tabla_ficha, formatear_cotizacion, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
 import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
@@ -1210,6 +1220,14 @@ export default {
      * igual con el botón de arriba, eligiendo el mes en el modal.
      * @returns {Array<Object>}
      */
+    /**
+     * Fila del paquete de IA y total estimado de la tabla de conceptos: condiciones vigentes de la ficha,
+     * no las del mes elegido para facturar.
+     * @returns {{fila: (Object|null), total: (number|null), con_paquete: boolean}}
+     */
+    tabla_ficha() {
+      return desglose_tabla_ficha(this.total_local, this.snapshot_paquete_ia)
+    },
     /** Importe estimado (o facturado) del mes elegido en «Mes a facturar». */
     total_periodo_factura() {
       const self = this
@@ -1266,6 +1284,7 @@ export default {
   methods: {
     etiqueta_larga,
     texto_hace_meses,
+    formatear_cotizacion,
     /**
      * Desglose del paquete de IA de un período (`paquete_ia` del estado del mes) o null si no hay.
      * @param {Object} periodo

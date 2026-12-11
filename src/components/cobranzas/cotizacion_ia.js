@@ -146,3 +146,37 @@ export function total_a_facturar(periodo, ficha) {
   const importe = monto_esperado_para_pago(periodo || null, { total_mensualidad: total, paquete_ia: paquete })
   return { importe: importe, paquete: paquete === undefined ? null : paquete, facturado: false, sin_cotizacion: importe === null && !!paquete }
 }
+
+/**
+ * Fila del paquete de IA y total estimado de la tabla de conceptos de la ficha (MensualidadTab).
+ * El importe en pesos lo manda el backend (`snapshot_paquete_ia.importe`): no se reconvierte con el USD.
+ * La suma se redondea a centavos para no arrastrar error de coma flotante.
+ *
+ * @param {number} base total local de la mensualidad sin paquete
+ * @param {*} paquete snapshot `{nombre, precio_usd, cotizacion, importe}` del backend, o null/undefined (API vieja)
+ * @returns {{fila: (Object|null), total: (number|null), con_paquete: boolean}} sin paquete: fila null y total = base;
+ *   con paquete sin importe: fila con `sin_cotizacion` y total null (no se suma cero)
+ */
+export function desglose_tabla_ficha(base, paquete) {
+  if (!paquete || typeof paquete !== 'object') {
+    return { fila: null, total: base, con_paquete: false }
+  }
+  // Número finito o null (vacío, undefined o basura).
+  const a_numero = function (valor) {
+    if (valor === null || valor === undefined || valor === '') {
+      return null
+    }
+    const numero = Number(valor)
+    return Number.isFinite(numero) ? numero : null
+  }
+  const importe = a_numero(paquete.importe)
+  const fila = {
+    nombre: paquete.nombre ? String(paquete.nombre) : 'Paquete de IA',
+    precio_usd: a_numero(paquete.precio_usd),
+    cotizacion: a_numero(paquete.cotizacion),
+    importe: importe,
+    sin_cotizacion: importe === null,
+  }
+  const total = importe === null ? null : Math.round((base + importe) * 100) / 100
+  return { fila: fila, total: total, con_paquete: true }
+}
