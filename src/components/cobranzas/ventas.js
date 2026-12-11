@@ -193,6 +193,24 @@ export function es_cobro_dudoso(venta_o_cliente) {
 }
 
 /**
+ * Lo cobrado de una cuota: `monto_cobrado` si la API lo manda; si no, una cuota `pagada` sin
+ * `monto_pagado` cuenta completa; si no, `monto_pagado`. Es la regla de cuota que antes vivía
+ * dentro del Plan B de `resumen_de_venta`.
+ *
+ * @param {Object} cuota
+ * @returns {number}
+ */
+export function cobrado_de_cuota(cuota) {
+  if (cuota.monto_cobrado !== undefined && cuota.monto_cobrado !== null) {
+    return numero(cuota.monto_cobrado)
+  }
+  if (cuota.estado === 'pagada' && (cuota.monto_pagado === null || cuota.monto_pagado === undefined)) {
+    return numero(cuota.monto)
+  }
+  return numero(cuota.monto_pagado)
+}
+
+/**
  * Resumen de cobro de una venta: `{total, cobrado, pendiente, en_espera, por_cobrar}` en la
  * moneda de la venta. Lee `venta.resumen`; si no viene (o le falta alguna cifra), lo arma con las
  * cuotas, con el mismo criterio que el backend: una cuota `pagada` sin `monto_pagado` cuenta
@@ -218,13 +236,7 @@ export function resumen_de_venta(venta) {
   const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
   cuotas.forEach(function (cuota) {
     total += numero(cuota.monto)
-    if (cuota.monto_cobrado !== undefined && cuota.monto_cobrado !== null) {
-      cobrado += numero(cuota.monto_cobrado)
-    } else if (cuota.estado === 'pagada' && (cuota.monto_pagado === null || cuota.monto_pagado === undefined)) {
-      cobrado += numero(cuota.monto)
-    } else {
-      cobrado += numero(cuota.monto_pagado)
-    }
+    cobrado += cobrado_de_cuota(cuota)
   })
   if (!cuotas.length) {
     total = numero(venta ? venta.monto_total : 0)
@@ -449,8 +461,21 @@ export function saldo_de_cuota(cuota) {
 }
 
 /**
- * true si la venta entra con los meses elegidos: tiene alguna cuota de esos meses y, con
- * `con_saldo`, esa misma cuota todavía tiene saldo. Con la lista vacía (Todos) no filtra.
+ * Criterio único de los meses elegidos (lo usan la tabla y las tarjetas): la cuota es de alguno
+ * de esos meses y, con `con_saldo`, todavía tiene saldo.
+ *
+ * @param {Object} cuota
+ * @param {string[]} meses `YYYY-MM` elegidos
+ * @param {boolean} con_saldo exigir saldo positivo en la cuota
+ * @returns {boolean}
+ */
+export function cuota_en_meses(cuota, meses, con_saldo) {
+  return meses.indexOf(mes_de_cuota(cuota)) !== -1 && (!con_saldo || saldo_de_cuota(cuota) > 0)
+}
+
+/**
+ * true si la venta entra con los meses elegidos: tiene alguna cuota que cumple `cuota_en_meses`.
+ * Con la lista vacía (Todos) no filtra.
  *
  * @param {Object} venta
  * @param {string[]} meses `YYYY-MM` elegidos
@@ -463,6 +488,116 @@ export function venta_en_meses(venta, meses, con_saldo) {
   }
   const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
   return cuotas.some(function (cuota) {
-    return meses.indexOf(mes_de_cuota(cuota)) !== -1 && (!con_saldo || saldo_de_cuota(cuota) > 0)
+    return cuota_en_meses(cuota, meses, con_saldo)
   })
+}
+
+/**
+ * Reparte `total` en centavos enteros según `pesos`, con diferencias acumuladas: cada posición
+ * recibe `round(total × peso acumulado / peso total) − lo ya asignado`, así la suma es exacta y
+ * cualquier tramo de posiciones consecutivas redondea sin perder centavos. Con peso total cero
+ * todo queda en 0.
+ *
+ * @param {number} total importe en unidades de moneda
+ * @param {number[]} pesos pesos no negativos, uno por posición
+ * @returns {number[]} centavos asignados a cada posición
+ */
+function repartir_en_centavos(total, pesos) {
+  const centavos = Math.round(numero(total) * 100)
+  const suma = pesos.reduce(function (acumulado, peso) {
+    return acumulado + peso
+  }, 0)
+  let peso_acumulado = 0
+  let asignado = 0
+  return pesos.map(function (peso) {
+    if (suma <= 0) {
+      return 0
+    }
+    peso_acumulado += peso
+    const hasta_aca = Math.round((centavos * peso_acumulado) / suma)
+    const parte = hasta_aca - asignado
+    asignado = hasta_aca
+    return parte
+  })
+}
+
+/**
+ * Reparto estimado de la comisión de una venta entre sus cuotas, en el orden recibido de la API y
+ * sobre TODAS las cuotas (también las de otros meses). El `a_pagar` real (ya neto de pagos y
+ * anticipos) se reparte según lo que liberó cada cuota: pagada = su monto nominal (aunque se haya
+ * cerrado con descuento), parcial = lo cobrado topado al monto, sin pago = 0. El `por_liberar` real
+ * se reparte según la parte nominal aún no liberada. No reaplica pagos: usa las cifras de la API.
+ *
+ * @param {Object} venta
+ * @returns {Array<{a_pagar: number, por_liberar: number}>} uno por cuota, en la moneda de la comisión
+ */
+export function repartir_comision_por_cuota(venta) {
+  const comision = comision_de_venta(venta)
+  const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
+  const liberado = cuotas.map(function (cuota) {
+    const monto = numero(cuota.monto)
+    return Math.round((cuota.estado === 'pagada' ? monto : Math.min(monto, Math.max(0, cobrado_de_cuota(cuota)))) * 100)
+  })
+  const no_liberado = cuotas.map(function (cuota, indice) {
+    return Math.max(0, Math.round(numero(cuota.monto) * 100) - liberado[indice])
+  })
+  const a_pagar = repartir_en_centavos(comision.a_pagar, liberado)
+  const por_liberar = repartir_en_centavos(comision.por_liberar, no_liberado)
+  return cuotas.map(function (cuota, indice) {
+    return { a_pagar: a_pagar[indice] / 100, por_liberar: por_liberar[indice] / 100 }
+  })
+}
+
+/**
+ * Cifras de una venta contando solo sus cuotas incluidas por `cuota_en_meses`: importes en la
+ * moneda de la venta (nominal, cobrado real, saldo y su corte por cobrar / stand-by), cantidad de
+ * cuotas y la comisión estimada de esas cuotas (en la moneda de la comisión, solo si hay vendedor).
+ *
+ * @param {Object} venta
+ * @param {string[]} meses `YYYY-MM` elegidos
+ * @param {boolean} con_saldo excluir las cuotas sin saldo
+ * @param {boolean} es_dudoso el cliente o la venta son de dudoso cobro
+ * @returns {{moneda: string, total: number, cobrado: number, pendiente: number, por_cobrar: number, en_espera: number, cuotas: number, cuotas_por_cobrar: number, cuotas_en_espera: number, con_comision: boolean, comision_moneda: string, a_pagar: number, por_liberar: number}}
+ */
+export function cifras_de_venta_en_meses(venta, meses, con_saldo, es_dudoso) {
+  const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
+  const comision = comision_de_venta(venta)
+  const reparto = comision.vendedor_admin_id ? repartir_comision_por_cuota(venta) : []
+  const cifras = {
+    moneda: venta.moneda,
+    total: 0,
+    cobrado: 0,
+    pendiente: 0,
+    por_cobrar: 0,
+    en_espera: 0,
+    cuotas: 0,
+    cuotas_por_cobrar: 0,
+    cuotas_en_espera: 0,
+    con_comision: !!comision.vendedor_admin_id,
+    comision_moneda: comision.moneda,
+    a_pagar: 0,
+    por_liberar: 0,
+  }
+  cuotas.forEach(function (cuota, indice) {
+    if (!cuota_en_meses(cuota, meses, con_saldo)) {
+      return
+    }
+    const saldo = saldo_de_cuota(cuota)
+    cifras.total += numero(cuota.monto)
+    cifras.cobrado += cobrado_de_cuota(cuota)
+    cifras.pendiente += saldo
+    cifras.cuotas += 1
+    if (saldo > 0) {
+      cifras[es_dudoso ? 'en_espera' : 'por_cobrar'] += saldo
+      cifras[es_dudoso ? 'cuotas_en_espera' : 'cuotas_por_cobrar'] += 1
+    }
+    if (reparto[indice]) {
+      cifras.a_pagar += reparto[indice].a_pagar
+      cifras.por_liberar += reparto[indice].por_liberar
+    }
+  })
+  ;['total', 'cobrado', 'pendiente', 'por_cobrar', 'en_espera', 'a_pagar', 'por_liberar'].forEach(function (clave) {
+    cifras[clave] = redondear(cifras[clave])
+  })
+  return cifras
 }

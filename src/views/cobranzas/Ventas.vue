@@ -93,9 +93,12 @@
         <div class="col-12 col-md-6 col-xl-3">
           <div class="card h-100 cobranzas-cifra cobranzas-cifra--neutral">
             <div class="card-body py-3">
-              <p class="cobranzas-cifra__rotulo mb-1">Vendido</p>
+              <p class="cobranzas-cifra__rotulo mb-1">{{ hay_meses ? 'Importe de cuotas' : 'Vendido' }}</p>
               <p class="cobranzas-cifra__valor mb-0">{{ format_por_moneda(totales.total) }}</p>
-              <p class="cobranzas-cifra__pie mb-0">
+              <p v-if="hay_meses" class="cobranzas-cifra__pie mb-0">
+                Cobrado {{ format_por_moneda(totales.cobrado) }} · {{ texto_cuotas(totales.cuotas) }}
+              </p>
+              <p v-else class="cobranzas-cifra__pie mb-0">
                 Cobrado {{ format_por_moneda(totales.cobrado) }} · {{ cantidad_ventas_visibles }} {{ cantidad_ventas_visibles === 1 ? 'venta' : 'ventas' }}
               </p>
             </div>
@@ -106,7 +109,7 @@
             <div class="card-body py-3">
               <p class="cobranzas-cifra__rotulo mb-1">Deben los clientes</p>
               <p class="cobranzas-cifra__valor mb-0" :class="{ 'text-danger': hay_valor(totales.por_cobrar) }">{{ format_por_moneda(totales.por_cobrar) }}</p>
-              <p class="cobranzas-cifra__pie mb-0">Plata que se espera cobrar</p>
+              <p class="cobranzas-cifra__pie mb-0">{{ hay_meses ? texto_cuotas(totales.cuotas_por_cobrar) + ' por cobrar' : 'Plata que se espera cobrar' }}</p>
             </div>
           </div>
         </div>
@@ -117,14 +120,14 @@
             <div class="card-body py-3">
               <p class="cobranzas-cifra__rotulo mb-1">En stand-by</p>
               <p class="cobranzas-cifra__valor mb-0" :class="{ 'text-warning-emphasis': hay_valor(totales.en_espera) }">{{ format_por_moneda(totales.en_espera) }}</p>
-              <p class="cobranzas-cifra__pie mb-0">Cobro dudoso, no se da por perdida</p>
+              <p class="cobranzas-cifra__pie mb-0">{{ hay_meses ? texto_cuotas(totales.cuotas_en_espera) + ' en stand-by' : 'Cobro dudoso, no se da por perdida' }}</p>
             </div>
           </div>
         </div>
         <div class="col-12 col-md-6 col-xl-3">
           <div class="card h-100 cobranzas-cifra cobranzas-cifra--primary">
             <div class="card-body py-3">
-              <p class="cobranzas-cifra__rotulo mb-1">A pagar a vendedores</p>
+              <p class="cobranzas-cifra__rotulo mb-1" :title="hay_meses ? 'El reparto de la comisión entre las cuotas es estimado.' : null">{{ hay_meses ? 'A pagar a vendedores (estimado)' : 'A pagar a vendedores' }}</p>
               <p class="cobranzas-cifra__valor mb-0" :class="{ 'text-primary': hay_valor(totales.a_pagar) }">{{ format_por_moneda(totales.a_pagar) }}</p>
               <p class="cobranzas-cifra__pie mb-0">Falta liberar {{ format_por_moneda(totales.por_liberar) }}</p>
             </div>
@@ -132,7 +135,7 @@
         </div>
       </div>
       <p v-if="hay_filtros" class="text-muted small mb-2">
-        Las cifras suman los importes completos de las ventas visibles.
+        {{ nota_cifras }}
       </p>
 
       <p v-if="clientes_visibles.length === 0" class="text-muted small fst-italic mb-0">
@@ -285,6 +288,7 @@ import { format_monto_con_moneda, format_por_moneda } from '@/components/cobranz
 import {
   PRODUCTOS_ETIQUETAS_DEFAULT,
   clase_badge_producto,
+  cifras_de_venta_en_meses,
   comision_de_venta,
   es_cobro_dudoso,
   mes_de_cuota,
@@ -358,6 +362,22 @@ export default {
      */
     hay_filtros() {
       return !!(this.filtro_producto || this.solo_pendientes || this.meses_seleccionados.length || String(this.busqueda || '').trim())
+    },
+    /**
+     * true si hay meses elegidos: las tarjetas suman cuotas en vez de ventas completas.
+     * @returns {boolean}
+     */
+    hay_meses() {
+      return this.meses_seleccionados.length > 0
+    },
+    /**
+     * Nota de alcance de las cifras de arriba.
+     * @returns {string}
+     */
+    nota_cifras() {
+      return this.hay_meses
+        ? 'Las tarjetas suman las cuotas de los meses elegidos. La tabla muestra las ventas completas.'
+        : 'Las cifras suman los importes completos de las ventas visibles.'
     },
     /**
      * Mes corriente (`YYYY-MM`) en hora local, para destacarlo en la tira.
@@ -466,9 +486,25 @@ export default {
      * @returns {Object<string, Object<string, number>>}
      */
     totales() {
-      const acumulado = { total: {}, cobrado: {}, pendiente: {}, por_cobrar: {}, en_espera: {}, a_pagar: {}, por_liberar: {} }
+      const self = this
+      const acumulado = { total: {}, cobrado: {}, pendiente: {}, por_cobrar: {}, en_espera: {}, a_pagar: {}, por_liberar: {}, cuotas: 0, cuotas_por_cobrar: 0, cuotas_en_espera: 0 }
       this.clientes_visibles.forEach(function (cliente) {
         cliente.ventas_visibles.forEach(function (venta) {
+          if (self.hay_meses) {
+            /* Con meses las tarjetas suman solo las cuotas incluidas (mismo criterio que la tabla). */
+            const cifras = cifras_de_venta_en_meses(venta, self.meses_seleccionados, self.solo_pendientes, es_cobro_dudoso(cliente) || es_cobro_dudoso(venta))
+            ;['total', 'cobrado', 'pendiente', 'por_cobrar', 'en_espera'].forEach(function (clave) {
+              sumar_en_moneda(acumulado[clave], cifras.moneda, cifras[clave])
+            })
+            acumulado.cuotas += cifras.cuotas
+            acumulado.cuotas_por_cobrar += cifras.cuotas_por_cobrar
+            acumulado.cuotas_en_espera += cifras.cuotas_en_espera
+            if (cifras.con_comision) {
+              sumar_en_moneda(acumulado.a_pagar, cifras.comision_moneda, cifras.a_pagar)
+              sumar_en_moneda(acumulado.por_liberar, cifras.comision_moneda, cifras.por_liberar)
+            }
+            return
+          }
           const resumen = resumen_de_venta(venta)
           sumar_en_moneda(acumulado.total, venta.moneda, resumen.total)
           sumar_en_moneda(acumulado.cobrado, venta.moneda, resumen.cobrado)
@@ -507,6 +543,14 @@ export default {
     formatear_fecha,
     etiqueta_corta,
     etiqueta_larga,
+    /**
+     * Cantidad de cuotas con su singular/plural ("1 cuota", "3 cuotas").
+     * @param {number} cantidad
+     * @returns {string}
+     */
+    texto_cuotas(cantidad) {
+      return cantidad + (cantidad === 1 ? ' cuota' : ' cuotas')
+    },
     /**
      * true si el mes está elegido.
      * @param {string} mes `YYYY-MM`
