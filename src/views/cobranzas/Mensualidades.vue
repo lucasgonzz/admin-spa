@@ -30,6 +30,78 @@
     </div>
 
     <!-- ============================================================ -->
+    <!-- Cotización del dólar blue del paquete de IA (mensualidad-     -->
+    <!-- paquete-ia): una línea compacta con el valor vigente y su     -->
+    <!-- origen; «Editar» abre el campo manual abajo, en la misma      -->
+    <!-- tarjeta. Vale solo para ese cargo, no para otras cotizaciones. -->
+    <!-- ============================================================ -->
+    <div v-if="cargado_alguna_vez && !load_error && cotizacion_ia.informada" class="cobranzas-cotizacion mb-3" role="group" aria-labelledby="cotizacion-ia-titulo">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span id="cotizacion-ia-titulo" class="small fw-semibold">Dólar del paquete de IA</span>
+        <span v-if="cotizacion_ia.valor !== null" class="fw-semibold">${{ formatear_cotizacion(cotizacion_ia.valor) }}</span>
+        <span v-else class="badge text-bg-warning">Sin cotización</span>
+        <span class="text-muted small">
+          {{ texto_origen(cotizacion_ia) }}<template v-if="cotizacion_ia.valor !== null && cotizacion_ia.fecha"> · {{ formatear_fecha_hora(cotizacion_ia.fecha) }}</template>
+        </span>
+        <button
+          v-if="!cotizacion_editando"
+          type="button"
+          class="btn btn-outline-secondary btn-sm ms-md-auto"
+          aria-controls="cotizacion-ia-editor"
+          @click="abrir_edicion_cotizacion"
+        >
+          <i class="bi bi-pencil me-1" aria-hidden="true"></i>Editar
+        </button>
+      </div>
+      <p v-if="cotizacion_ia.valor === null" class="small text-danger-emphasis mb-0 mt-1">
+        No hay cotización disponible: a los clientes con paquete de IA no se les calcula el cargo hasta que haya una. Ingresala a mano si hace falta.
+      </p>
+
+      <form v-if="cotizacion_editando" id="cotizacion-ia-editor" class="row g-2 align-items-start mt-1" novalidate @submit.prevent="guardar_cotizacion(false)">
+        <div class="col-12 col-sm-auto">
+          <label for="cotizacion-ia-valor" class="form-label small text-muted mb-1">Pesos por dólar</label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text">$</span>
+            <input
+              id="cotizacion-ia-valor"
+              ref="cotizacion_input"
+              v-model="cotizacion_texto"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              class="form-control"
+              :class="{ 'is-invalid': cotizacion_error }"
+              :disabled="cotizacion_guardando"
+              :aria-invalid="cotizacion_error ? 'true' : 'false'"
+              aria-describedby="cotizacion-ia-ayuda cotizacion-ia-error"
+              placeholder="1500,00"
+            />
+          </div>
+        </div>
+        <div class="col-12 col-sm-auto d-flex flex-wrap gap-2 align-self-end">
+          <button type="submit" class="btn btn-primary btn-sm" :disabled="cotizacion_guardando">
+            <span v-if="cotizacion_guardando" class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true" />
+            Guardar
+          </button>
+          <button
+            v-if="cotizacion_ia.origen === 'manual'"
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            :disabled="cotizacion_guardando"
+            @click="guardar_cotizacion(true)"
+          >
+            Volver a automática
+          </button>
+          <button type="button" class="btn btn-link btn-sm" :disabled="cotizacion_guardando" @click="cerrar_edicion_cotizacion">Cancelar</button>
+        </div>
+        <div class="col-12">
+          <div id="cotizacion-ia-ayuda" class="form-text mt-0">Positivo, hasta dos decimales. Se usa solo para el cargo del paquete de IA.</div>
+          <div id="cotizacion-ia-error" class="small text-danger" role="alert">{{ cotizacion_error }}</div>
+        </div>
+      </form>
+    </div>
+
+    <!-- ============================================================ -->
     <!-- Tira de meses: un botón por mes del rango, los seleccionados  -->
     <!-- en oscuro. El más reciente de los seleccionados es el mes de  -->
     <!-- referencia (punto debajo): manda el color de la fila, las     -->
@@ -223,6 +295,12 @@
               </td>
               <td class="text-end text-nowrap">
                 {{ cliente.total_mensualidad !== null && cliente.total_mensualidad !== undefined ? format_plata(cliente.total_mensualidad) : '—' }}
+                <!-- Desglose del paquete de IA: segunda línea; sin cotización el total no es confiable y se marca. -->
+                <span
+                  v-if="desglose_de(cliente)"
+                  class="cobranzas-tabla__nota d-block"
+                  :class="{ 'text-danger-emphasis fw-semibold': desglose_de(cliente).sin_cotizacion }"
+                >{{ desglose_de(cliente).texto }}</span>
               </td>
               <td class="text-end">{{ cliente.cantidad_empleados !== null && cliente.cantidad_empleados !== undefined ? cliente.cantidad_empleados : '—' }}</td>
               <td class="text-nowrap">
@@ -250,8 +328,8 @@
                   <button
                     type="button"
                     class="btn btn-outline-secondary btn-sm cobranzas-accion"
-                    :title="puede_facturar(cliente) ? 'Emitir factura del mes de referencia' : 'No se factura un mes que no aplica o todavía no llegó'"
-                    :disabled="hay_accion_en_curso(cliente) || !puede_facturar(cliente)"
+                    :title="titulo_emitir(cliente)"
+                    :disabled="hay_accion_en_curso(cliente) || !puede_facturar(cliente) || falta_cotizacion_ia(cliente)"
                     @click="emitir_factura(cliente)"
                   >
                     <span v-if="accion_en_curso[cliente.id] === 'factura'" class="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
@@ -324,6 +402,14 @@ import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 import { etiqueta_corta, etiqueta_larga, formatear_fecha, lista_de_meses, mes_corriente, sumar_meses, texto_hace_meses } from '@/components/cobranzas/meses'
 import { format_plata } from '@/components/cobranzas/plata'
+import {
+  desglose_paquete,
+  formatear_cotizacion,
+  monto_esperado_para_pago,
+  normalizar_cotizacion,
+  texto_origen,
+  validar_cotizacion_manual,
+} from '@/components/cobranzas/cotizacion_ia'
 
 /** Tope de meses seleccionables a la vez: el mismo que valida el backend (CobranzasController). */
 const MAXIMO_MESES = 24
@@ -373,6 +459,14 @@ export default {
       // hasta que responde la primera carga y también con una API vieja que todavía no manda esa
       // clave: en ese caso las tarjetas caen al cálculo local o muestran «—», sin romperse.
       resumen: null,
+      // Cotización del dólar del paquete de IA (`cotizacion_ia` de la tabla), ya normalizada.
+      cotizacion_ia: normalizar_cotizacion(null),
+      // Edición manual de la cotización: abierta/cerrada, texto tipeado (se conserva si falla el PUT),
+      // guardado en curso y mensaje del último fallo.
+      cotizacion_editando: false,
+      cotizacion_texto: '',
+      cotizacion_guardando: false,
+      cotizacion_error: '',
       // Mes corriente según el backend (cae al del navegador hasta que responda).
       mes_corriente_actual: mes_corriente(),
       // Acción corriendo por cliente: `{[client_id]: 'factura' | 'pago' | 'empleados'}`.
@@ -548,6 +642,8 @@ export default {
     formatear_fecha,
     texto_hace_meses,
     format_plata,
+    formatear_cotizacion,
+    texto_origen,
     /**
      * Toast global del admin.
      * @param {string} message
@@ -691,6 +787,109 @@ export default {
       const estado = this.estado_de(cliente, this.mes_referencia).estado
       return estado !== 'futuro' && estado !== 'no_aplica'
     },
+    /**
+     * Título del botón «Emitir factura» según por qué está o no disponible.
+     * @param {Object} cliente
+     * @returns {string}
+     */
+    titulo_emitir(cliente) {
+      if (!this.puede_facturar(cliente)) {
+        return 'No se factura un mes que no aplica o todavía no llegó'
+      }
+      if (this.falta_cotizacion_ia(cliente)) {
+        return 'No se puede facturar: falta la cotización del dólar del paquete de IA'
+      }
+      return 'Emitir factura del mes de referencia'
+    },
+    /**
+     * true si el cliente tiene el paquete de IA elegible pero sin cotización: la API rechazaría la
+     * factura, así que el botón se deshabilita con el motivo en vez de dejar probar y fallar.
+     * @param {Object} cliente
+     * @returns {boolean}
+     */
+    falta_cotizacion_ia(cliente) {
+      const desglose = this.desglose_de(cliente)
+      return !!desglose && desglose.sin_cotizacion
+    },
+    /**
+     * Desglose del paquete de IA de una fila (segunda línea del total mensual) o null.
+     * @param {Object} cliente
+     * @returns {{texto: string, sin_cotizacion: boolean}|null}
+     */
+    desglose_de(cliente) {
+      return desglose_paquete(cliente.paquete_ia, format_plata)
+    },
+    /**
+     * Fecha de la cotización para mostrar; si el texto no es una fecha válida se muestra tal cual.
+     * @param {string} valor
+     * @returns {string}
+     */
+    formatear_fecha_hora(valor) {
+      const fecha = new Date(valor)
+      if (Number.isNaN(fecha.getTime())) {
+        return String(valor)
+      }
+      return fecha.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    },
+    /**
+     * Abre el campo manual precargado con la cotización vigente y le da el foco.
+     */
+    abrir_edicion_cotizacion() {
+      const self = this
+      const valor = this.cotizacion_ia.valor
+      this.cotizacion_texto = valor !== null ? String(valor).replace('.', ',') : ''
+      this.cotizacion_error = ''
+      this.cotizacion_editando = true
+      this.$nextTick(function () {
+        if (self.$refs.cotizacion_input) {
+          self.$refs.cotizacion_input.focus()
+        }
+      })
+    },
+    /**
+     * Cierra el campo manual sin guardar.
+     */
+    cerrar_edicion_cotizacion() {
+      this.cotizacion_editando = false
+      this.cotizacion_error = ''
+    },
+    /**
+     * PUT cobranzas/cotizacion-ia: guarda el valor manual (validado acá antes de pedir) o, con
+     * `automatica`, manda null para volver al promedio de la API. Con éxito toma la cotización que
+     * devuelve el backend, cierra el campo y recarga la tabla (cambian los totales). Con fallo deja
+     * el campo abierto con lo tipeado y el mensaje del backend, para corregir y reintentar.
+     * @param {boolean} automatica true para volver a la cotización automática
+     */
+    guardar_cotizacion(automatica) {
+      const self = this
+      if (this.cotizacion_guardando) {
+        return
+      }
+      let valor = null
+      if (!automatica) {
+        const validacion = validar_cotizacion_manual(this.cotizacion_texto)
+        if (!validacion.ok) {
+          this.cotizacion_error = validacion.error
+          return
+        }
+        valor = validacion.valor
+      }
+      this.cotizacion_guardando = true
+      this.cotizacion_error = ''
+      api
+        .put('/cobranzas/cotizacion-ia', { valor: valor }, { silent_error: true })
+        .then(function (res) {
+          self.cotizacion_guardando = false
+          self.cotizacion_ia = normalizar_cotizacion(res.data && res.data.cotizacion_ia)
+          self.cotizacion_editando = false
+          self.avisar(automatica ? 'Cotización automática restablecida.' : 'Cotización guardada.')
+          self.cargar()
+        })
+        .catch(function (error) {
+          self.cotizacion_guardando = false
+          self.cotizacion_error = resolve_error_message(error)
+        })
+    },
     alternar_mes(mes) {
       const indice = this.meses_seleccionados.indexOf(mes)
       if (indice !== -1) {
@@ -804,6 +1003,7 @@ export default {
              así una respuesta vieja que llega tarde no pisa los montos de la nueva. Con una API
              anterior a esta clave no viene, y queda en null (las tarjetas lo manejan). */
           self.resumen = data.resumen || null
+          self.cotizacion_ia = normalizar_cotizacion(data.cotizacion_ia)
           if (data.rango) {
             self.rango = { desde: data.rango.desde || '', hasta: data.rango.hasta || '' }
           }
@@ -940,7 +1140,9 @@ export default {
         ' (' + etiqueta_larga(this.mes_referencia) + ')' +
         // Con el flag guardado la factura sale sin CUIT; una API vieja no manda la clave (= false).
         (cliente.facturar_consumidor_final ? ' a Consumidor final (sin CUIT)' : '') + '? ' +
-        'El total se recalcula con los empleados actualizados del cliente antes de facturar. ' +
+        'El total se recalcula con los empleados actualizados del cliente' +
+        (cliente.paquete_ia ? ' y, si el paquete de IA sigue activo, con su cargo a la cotización vigente' : '') +
+        ' antes de facturar; el importe definitivo se informa al emitir. ' +
         'Genera un comprobante fiscal real e irreversible.'
       )
       if (!confirmado) {
@@ -977,9 +1179,8 @@ export default {
      */
     abrir_registrar_pago(cliente) {
       const estado = this.estado_de(cliente, this.mes_referencia)
-      const esperado = estado && estado.monto_esperado !== null && estado.monto_esperado !== undefined
-        ? estado.monto_esperado
-        : cliente.total_mensualidad
+      // Sin cotización y con paquete de IA elegible el total de la fila es solo la base: no se precarga.
+      const esperado = monto_esperado_para_pago(estado, cliente)
       this.modal_pago = {
         show: true,
         cliente: this.cliente_para_modal(cliente),
@@ -1016,7 +1217,7 @@ export default {
           }
           self.avisar(
             'Empleados actualizados para ' + cliente.nombre + ': ' + data.cantidad_empleados +
-            ' (total ' + format_plata(data.total_mensualidad) + ').'
+            '. El total mensual se actualiza en la tabla.'
           )
           self.cargar()
         })
@@ -1105,6 +1306,14 @@ export default {
 .cobranzas-vista {
   padding-left: 0.5rem;
   padding-right: 0.5rem;
+}
+
+/* Cotización del paquete de IA: tarjeta compacta, una línea en escritorio y apilada en teléfono. */
+.cobranzas-cotizacion {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  background: var(--bs-tertiary-bg);
+  padding: 0.5rem 0.75rem;
 }
 
 /* Tira de meses: una sola línea con scroll horizontal cuando no entran (en teléfono, siempre).

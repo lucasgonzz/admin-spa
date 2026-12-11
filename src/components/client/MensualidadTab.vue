@@ -606,7 +606,10 @@
                       <estado-mensualidad-badge :estado_de="periodo" />
                       <div v-if="periodo.observacion" class="text-muted small">{{ periodo.observacion }}</div>
                     </td>
-                    <td class="text-end">{{ periodo.monto_esperado !== null && periodo.monto_esperado !== undefined ? '$' + format_numero(periodo.monto_esperado) : '—' }}</td>
+                    <td class="text-end">{{ periodo.monto_esperado !== null && periodo.monto_esperado !== undefined ? '$' + format_numero(periodo.monto_esperado) : '—' }}
+                      <!-- Desglose del paquete de IA del período, sólo si la API lo informa en el estado. -->
+                      <span v-if="desglose_ia(periodo)" class="d-block small" :class="desglose_ia(periodo).sin_cotizacion ? 'text-danger-emphasis fw-semibold' : 'text-muted'">{{ desglose_ia(periodo).texto }}</span>
+                    </td>
                     <td class="text-end">{{ Number(periodo.monto_pagado || 0) > 0 ? '$' + format_numero(periodo.monto_pagado) : '—' }}</td>
                     <td class="text-nowrap">{{ periodo.factura ? formatear_comprobante(periodo.factura) : '—' }}</td>
                     <td class="text-end text-nowrap">
@@ -767,9 +770,13 @@
 
           <hr class="my-3" />
 
-          <!-- Total a facturar: siempre el confirmado por el backend, no el local -->
+          <!-- Importe del período elegido: el del período (con o sin paquete de IA) o el de la ficha si no está cargado -->
           <p class="mb-2">
-            Total a facturar: <strong>${{ format_numero(record_total_mensualidad) }}</strong>
+            {{ total_periodo_factura.facturado ? 'Importe facturado' : 'Importe estimado' }}:
+            <strong v-if="total_periodo_factura.importe !== null">${{ format_numero(total_periodo_factura.importe) }}</strong>
+            <strong v-else class="text-danger-emphasis">sin cotización</strong>
+            <span v-if="desglose_ia({ paquete_ia: total_periodo_factura.paquete })" class="d-block small" :class="total_periodo_factura.sin_cotizacion ? 'text-danger-emphasis fw-semibold' : 'text-muted'">{{ desglose_ia({ paquete_ia: total_periodo_factura.paquete }).texto }}</span>
+            <span v-if="!total_periodo_factura.facturado" class="d-block small text-muted">Se recalcula con los empleados actualizados del cliente antes de facturar.</span>
           </p>
 
           <!-- Resultado de la última emisión intentada en esta sesión -->
@@ -899,6 +906,8 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
+import { desglose_paquete, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
+import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
    método `formatear_fecha` para timestamps con hora (`created_at`), y el de meses.js es para fechas
@@ -1012,6 +1021,9 @@ export default {
       viendo_pdf_invoice_id: null,
       // Total de mensualidad confirmado por el backend (el que se factura realmente).
       record_total_mensualidad: 0,
+      // Paquete de IA y total con paquete del snapshot; undefined/null si la API vieja no los manda.
+      snapshot_paquete_ia: undefined,
+      snapshot_total_con_paquete_ia: null,
       // Resultado de la última emisión de factura intentada en esta sesión del modal.
       factura_result: null,
       // Historial completo de facturas emitidas para este cliente (GET client/{id}/facturas, prompt 364).
@@ -1198,6 +1210,16 @@ export default {
      * igual con el botón de arriba, eligiendo el mes en el modal.
      * @returns {Array<Object>}
      */
+    /** Importe estimado (o facturado) del mes elegido en «Mes a facturar». */
+    total_periodo_factura() {
+      const self = this
+      const periodo = this.periodos.find(function (p) { return p.periodo === self.periodo_factura }) || null
+      return total_a_facturar(periodo, {
+        total_mensualidad: this.record_total_mensualidad,
+        paquete_ia: this.snapshot_paquete_ia,
+        total_con_paquete_ia: this.snapshot_total_con_paquete_ia,
+      })
+    },
     periodos_visibles() {
       const self = this
       return this.periodos
@@ -1244,6 +1266,16 @@ export default {
   methods: {
     etiqueta_larga,
     texto_hace_meses,
+    /**
+     * Desglose del paquete de IA de un período (`paquete_ia` del estado del mes) o null si no hay.
+     * @param {Object} periodo
+     * @returns {{texto: string, sin_cotizacion: boolean}|null}
+     */
+    desglose_ia(periodo) {
+      return desglose_paquete(periodo && periodo.paquete_ia, function (importe) {
+        return '$' + format_numero_plano(importe)
+      })
+    },
     /**
      * Fecha `YYYY-MM-DD` o ISO como dd/mm/yyyy, sin pasar por `new Date` (ver meses.js).
      * @param {string|null} fecha
@@ -1503,13 +1535,17 @@ export default {
      * @returns {void}
      */
     abrir_registrar_pago(periodo) {
-      const esperado = periodo && periodo.monto_esperado !== null && periodo.monto_esperado !== undefined
-        ? periodo.monto_esperado
-        : this.record_total_mensualidad
+      const mes = periodo || this.periodos.find((p) => p.periodo === this.mes_corriente_actual) || null
+      /* El período manda (monto y paquete); si no está cargado se usa el snapshot. Con un paquete de IA
+         sin cotización el helper devuelve null y no se cae a la base del ERP: el monto se carga a mano. */
+      const del_periodo = !!mes && mes.paquete_ia !== undefined
+      const paquete = del_periodo ? mes.paquete_ia : this.snapshot_paquete_ia
+      // Con `paquete_ia: null` en el período el total es la base: no se le suma el paquete de la ficha actual.
+      const total = !del_periodo && this.snapshot_total_con_paquete_ia !== null ? this.snapshot_total_con_paquete_ia : this.record_total_mensualidad
       this.modal_pago = {
         show: true,
-        periodo: periodo ? periodo.periodo : this.mes_corriente_actual,
-        monto_esperado: esperado,
+        periodo: mes ? mes.periodo : this.mes_corriente_actual,
+        monto_esperado: monto_esperado_para_pago(mes, { total_mensualidad: total, paquete_ia: paquete }),
       }
     },
     /**
@@ -1745,6 +1781,10 @@ export default {
       // Lo que quedó guardado en el backend (ver `consumidor_final_guardado` en data()).
       this.consumidor_final_guardado = !!snapshot.facturar_consumidor_final
       this.record_total_mensualidad = Number(snapshot.total_mensualidad || 0)
+      this.snapshot_paquete_ia = snapshot.paquete_ia
+      this.snapshot_total_con_paquete_ia = snapshot.total_con_paquete_ia !== null && snapshot.total_con_paquete_ia !== undefined
+        ? Number(snapshot.total_con_paquete_ia)
+        : null
       /* El snapshot trae el resumen de actualización desde la misión modulo-cobranzas; un backend
          viejo no lo manda y en ese caso se conserva lo que ya hubiera. */
       if (snapshot.actualizacion) {
@@ -1776,6 +1816,13 @@ export default {
         this.guardado.precio_tienda_nube = this.form.precio_tienda_nube
       }
       this.record_total_mensualidad = Number(snapshot.total_mensualidad || 0)
+      /* Si el endpoint no devuelve paquete y total con paquete, los de la ficha quedan viejos: se descartan
+         (la tarjeta y el pago usan entonces la lista de períodos, que se recarga justo después). */
+      const trae_paquete = snapshot.paquete_ia !== undefined && snapshot.total_con_paquete_ia !== undefined
+      this.snapshot_paquete_ia = trae_paquete ? snapshot.paquete_ia : undefined
+      this.snapshot_total_con_paquete_ia = trae_paquete && snapshot.total_con_paquete_ia !== null
+        ? Number(snapshot.total_con_paquete_ia)
+        : null
       if (snapshot.actualizacion) {
         this.resumen_actualizacion = snapshot.actualizacion
       }
