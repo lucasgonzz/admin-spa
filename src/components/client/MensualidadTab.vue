@@ -229,7 +229,13 @@
 
             <!-- Desglose reactivo: se recalcula en el front con cada cambio, sin esperar al backend -->
             <div class="col-12">
-              <table class="table table-sm table-bordered mt-2 mb-0 small">
+              <table class="table table-sm table-bordered mt-2 mb-0 small tabla-ficha">
+                <colgroup>
+                  <col class="col-concepto">
+                  <col class="col-precio">
+                  <col class="col-cuentas">
+                  <col class="col-subtotal">
+                </colgroup>
                 <thead>
                   <tr class="table-light">
                     <th>Concepto</th>
@@ -269,15 +275,28 @@
                     <td>{{ form.tiene_tienda_nube ? 1 : 0 }}</td>
                     <td>${{ format_numero(desglose.tienda_nube) }}</td>
                   </tr>
+                  <!-- Paquete de IA (snapshot del backend): el importe en pesos ya viene calculado, no se reconvierte con el USD -->
+                  <tr v-if="tabla_ficha.fila">
+                    <td>{{ tabla_ficha.fila.nombre }}</td>
+                    <td>{{ tabla_ficha.fila.precio_usd !== null ? 'US$ ' + formatear_cotizacion(tabla_ficha.fila.precio_usd) : '—' }}</td>
+                    <td>1</td>
+                    <td v-if="!tabla_ficha.fila.sin_cotizacion">${{ formatear_cotizacion(tabla_ficha.fila.importe) }}</td>
+                    <td v-else class="text-danger-emphasis fw-semibold">Cotización no disponible</td>
+                  </tr>
                 </tbody>
                 <tfoot>
                   <tr class="table-primary fw-bold">
-                    <td colspan="3">Total mensualidad (calculado localmente)</td>
-                    <td>${{ format_numero(total_local) }}</td>
+                    <td colspan="3">{{ tabla_ficha.con_paquete ? 'Total mensualidad estimada' : 'Total mensualidad (calculado localmente)' }}</td>
+                    <td v-if="tabla_ficha.total === null">Pendiente de cotización</td>
+                    <td v-else-if="tabla_ficha.con_paquete">${{ formatear_cotizacion(tabla_ficha.total) }}</td>
+                    <td v-else>${{ format_numero(total_local) }}</td>
                   </tr>
                 </tfoot>
               </table>
-              <p class="text-muted small mb-0 mt-1">
+              <p v-if="tabla_ficha.con_paquete" class="text-muted small mb-0 mt-1">
+                La factura toma el importe del período elegido.
+              </p>
+              <p v-else class="text-muted small mb-0 mt-1">
                 El total definitivo lo confirma el backend al guardar (puede diferir por redondeo).
               </p>
             </div>
@@ -906,7 +925,7 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
-import { desglose_paquete, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
+import { desglose_paquete, desglose_tabla_ficha, formatear_cotizacion, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
 import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
@@ -1210,6 +1229,14 @@ export default {
      * igual con el botón de arriba, eligiendo el mes en el modal.
      * @returns {Array<Object>}
      */
+    /**
+     * Fila del paquete de IA y total estimado de la tabla de conceptos: condiciones vigentes de la ficha,
+     * no las del mes elegido para facturar.
+     * @returns {{fila: (Object|null), total: (number|null), con_paquete: boolean}}
+     */
+    tabla_ficha() {
+      return desglose_tabla_ficha(this.total_local, this.snapshot_paquete_ia)
+    },
     /** Importe estimado (o facturado) del mes elegido en «Mes a facturar». */
     total_periodo_factura() {
       const self = this
@@ -1266,6 +1293,7 @@ export default {
   methods: {
     etiqueta_larga,
     texto_hace_meses,
+    formatear_cotizacion,
     /**
      * Desglose del paquete de IA de un período (`paquete_ia` del estado del mes) o null si no hay.
      * @param {Object} periodo
@@ -2335,5 +2363,23 @@ export default {
 .precios-vigentes .fw-semibold {
   font-size: 1rem;
   line-height: 1.5;
+}
+
+/* Tabla de conceptos de la ficha: en móvil se limita al ancho disponible, sin scroll lateral */
+@media (max-width: 575.98px) {
+  .tabla-ficha {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .tabla-ficha .col-concepto { width: 28%; }
+  .tabla-ficha .col-precio { width: 23%; }
+  .tabla-ficha .col-cuentas { width: 15%; }
+  .tabla-ficha .col-subtotal { width: 34%; }
+  .tabla-ficha th,
+  .tabla-ficha td {
+    padding: 0.2rem 0.25rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
 }
 </style>
