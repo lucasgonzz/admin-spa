@@ -15,6 +15,8 @@
  * clave no viene, la pantalla muestra un guion o un cero en vez de romperse.
  */
 
+import { partes_de_periodo, periodo_de } from './meses.js'
+
 /**
  * Porcentaje de comisión por defecto (mismo valor que `Venta::COMISION_PORCENTAJE_DEFAULT`).
  * Es el de casi todas las ventas: e-commerce, agentes, desarrollo, otro, y el sistema vendido de
@@ -401,4 +403,66 @@ export function repartir_en_cuotas(total, cantidad, primer_vencimiento) {
     })
   }
   return cuotas
+}
+
+/**
+ * Mes calendario (`YYYY-MM`) al que pertenece una cuota (misión cobranza-ventas-meses). Manda el
+ * `vencimiento`, leído como texto (sin `new Date`, que en Argentina corre el día por el huso
+ * horario); si no hay un vencimiento válido se usa el `periodo` de la cuota.
+ *
+ * @param {Object} cuota
+ * @returns {string|null} null si la cuota no tiene ni vencimiento ni período legibles
+ */
+export function mes_de_cuota(cuota) {
+  const origen = cuota || {}
+  const del_vencimiento = partes_de_periodo(origen.vencimiento)
+  if (del_vencimiento) {
+    return periodo_de(del_vencimiento.anio, del_vencimiento.mes)
+  }
+  const del_periodo = partes_de_periodo(origen.periodo)
+  return del_periodo ? periodo_de(del_periodo.anio, del_periodo.mes) : null
+}
+
+/**
+ * Saldo pendiente de una cuota. Una cuota `pagada` no debe nada; si no, manda el
+ * `monto_pendiente` de la API y, si falta, se deriva de `monto` menos lo cobrado (`monto_cobrado`
+ * o `monto_pagado`). Nunca es negativo.
+ *
+ * @param {Object} cuota
+ * @returns {number}
+ */
+export function saldo_de_cuota(cuota) {
+  const origen = cuota || {}
+  if (origen.estado === 'pagada') {
+    return 0
+  }
+  let saldo
+  if (origen.monto_pendiente !== undefined && origen.monto_pendiente !== null && origen.monto_pendiente !== '') {
+    saldo = numero(origen.monto_pendiente)
+  } else {
+    const cobrado = origen.monto_cobrado !== undefined && origen.monto_cobrado !== null
+      ? origen.monto_cobrado
+      : origen.monto_pagado
+    saldo = numero(origen.monto) - numero(cobrado)
+  }
+  return saldo > 0 ? redondear(saldo) : 0
+}
+
+/**
+ * true si la venta entra con los meses elegidos: tiene alguna cuota de esos meses y, con
+ * `con_saldo`, esa misma cuota todavía tiene saldo. Con la lista vacía (Todos) no filtra.
+ *
+ * @param {Object} venta
+ * @param {string[]} meses `YYYY-MM` elegidos
+ * @param {boolean} con_saldo exigir saldo positivo en la cuota coincidente
+ * @returns {boolean}
+ */
+export function venta_en_meses(venta, meses, con_saldo) {
+  if (!meses.length) {
+    return true
+  }
+  const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
+  return cuotas.some(function (cuota) {
+    return meses.indexOf(mes_de_cuota(cuota)) !== -1 && (!con_saldo || saldo_de_cuota(cuota) > 0)
+  })
 }

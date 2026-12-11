@@ -35,6 +35,42 @@
       </div>
     </div>
 
+    <!-- ============================================================ -->
+    <!-- Filtro por meses de cuota: "Todos" (sin selección) queda fijo -->
+    <!-- a la izquierda y la tira de meses scrollea a su lado. Se pueden -->
+    <!-- elegir varios meses; el mes corriente va destacado.            -->
+    <!-- ============================================================ -->
+    <div class="ventas-meses mb-3" role="group" aria-label="Filtrar por meses de cuota">
+      <button
+        type="button"
+        class="btn btn-sm ventas-meses__todos"
+        :class="meses_seleccionados.length === 0 ? 'btn-dark' : 'btn-outline-secondary'"
+        :aria-pressed="meses_seleccionados.length === 0 ? 'true' : 'false'"
+        title="Ver las ventas de todos los meses"
+        @click="limpiar_meses"
+      >
+        Todos
+      </button>
+      <div ref="tira_meses" class="cobranzas-meses">
+        <button
+          v-for="mes in meses_del_rango"
+          :key="mes"
+          type="button"
+          class="btn btn-sm cobranzas-meses__btn"
+          :class="[
+            esta_seleccionado(mes) ? 'btn-dark' : 'btn-outline-secondary',
+            { 'cobranzas-meses__btn--actual': mes === mes_corriente_actual },
+          ]"
+          :data-mes="mes"
+          :aria-pressed="esta_seleccionado(mes) ? 'true' : 'false'"
+          :title="etiqueta_larga(mes)"
+          @click="alternar_mes(mes)"
+        >
+          {{ etiqueta_corta(mes) }}
+        </button>
+      </div>
+    </div>
+
     <!-- Carga inicial -->
     <div v-if="loading && !cargado_alguna_vez" class="text-center py-5">
       <span class="spinner-border text-primary" role="status" aria-hidden="true" />
@@ -96,7 +132,7 @@
         </div>
       </div>
       <p v-if="hay_filtros" class="text-muted small mb-2">
-        Las cifras suman solo lo que muestra el filtro.
+        Las cifras suman los importes completos de las ventas visibles.
       </p>
 
       <p v-if="clientes_visibles.length === 0" class="text-muted small fst-italic mb-0">
@@ -237,19 +273,28 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import ClienteModal from '@/components/cobranzas/ClienteModal.vue'
-import { formatear_fecha } from '@/components/cobranzas/meses'
+import {
+  etiqueta_corta,
+  etiqueta_larga,
+  formatear_fecha,
+  lista_de_meses,
+  mes_corriente,
+  sumar_meses,
+} from '@/components/cobranzas/meses'
 import { format_monto_con_moneda, format_por_moneda } from '@/components/cobranzas/plata'
 import {
   PRODUCTOS_ETIQUETAS_DEFAULT,
   clase_badge_producto,
   comision_de_venta,
   es_cobro_dudoso,
+  mes_de_cuota,
   nombre_de_cliente,
   nombre_de_vendedor,
   numero,
   productos_de_venta,
   resumen_de_venta,
   sumar_en_moneda,
+  venta_en_meses,
 } from '@/components/cobranzas/ventas'
 
 /**
@@ -298,6 +343,8 @@ export default {
       solo_pendientes: false,
       // Filtro local por nombre del cliente.
       busqueda: '',
+      // Meses de cuota elegidos (`YYYY-MM`). Vacío = Todos: no se filtra por mes.
+      meses_seleccionados: [],
       // Selector de cliente de "Nueva venta".
       elegir: { show: false, cargando: false, texto: '', client_id: null, clientes: [] },
       // Estado del modal del cliente.
@@ -310,7 +357,57 @@ export default {
      * @returns {boolean}
      */
     hay_filtros() {
-      return !!(this.filtro_producto || this.solo_pendientes || String(this.busqueda || '').trim())
+      return !!(this.filtro_producto || this.solo_pendientes || this.meses_seleccionados.length || String(this.busqueda || '').trim())
+    },
+    /**
+     * Mes corriente (`YYYY-MM`) en hora local, para destacarlo en la tira.
+     * @returns {string}
+     */
+    mes_corriente_actual() {
+      return mes_corriente()
+    },
+    /**
+     * Meses de la tira, en orden y sin huecos: el rango habitual (12 atrás, 3 adelante del mes
+     * corriente) extendido hasta el primer y el último mes de cuota de cualquier venta (por
+     * vencimiento o, sin fecha válida, por período) y hasta los meses elegidos.
+     * @returns {string[]}
+     */
+    meses_del_rango() {
+      let desde = sumar_meses(this.mes_corriente_actual, -12)
+      let hasta = sumar_meses(this.mes_corriente_actual, 3)
+      const habitual = lista_de_meses(desde, hasta)
+      const reales = []
+      const extender = function (mes) {
+        if (!mes) {
+          return
+        }
+        reales.push(mes)
+        if (mes < desde) {
+          desde = mes
+        }
+        if (mes > hasta) {
+          hasta = mes
+        }
+      }
+      this.clientes.forEach(function (cliente) {
+        ;(Array.isArray(cliente.ventas) ? cliente.ventas : []).forEach(function (venta) {
+          ;(Array.isArray(venta.cuotas) ? venta.cuotas : []).forEach(function (cuota) {
+            extender(mes_de_cuota(cuota))
+          })
+        })
+      })
+      this.meses_seleccionados.forEach(extender)
+      const completo = lista_de_meses(desde, hasta)
+      if (completo.length && completo[completo.length - 1] === hasta) {
+        return completo
+      }
+      /* `lista_de_meses` truncó el rango: se conserva el habitual y cada mes real, sin huecos de relleno. */
+      return habitual
+        .concat(reales)
+        .filter(function (mes, indice, todos) {
+          return todos.indexOf(mes) === indice
+        })
+        .sort()
     },
     /**
      * Clientes a mostrar, cada uno con `ventas_visibles` (las ventas que pasan los filtros). Los
@@ -328,6 +425,10 @@ export default {
         const ventas = (Array.isArray(cliente.ventas) ? cliente.ventas : []).filter(function (venta) {
           if (self.filtro_producto && (!Array.isArray(venta.productos) || venta.productos.indexOf(self.filtro_producto) === -1)) {
             return false
+          }
+          if (self.meses_seleccionados.length) {
+            /* Con meses elegidos manda el saldo de la cuota coincidente, no el de la venta. */
+            return venta_en_meses(venta, self.meses_seleccionados, self.solo_pendientes)
           }
           if (self.solo_pendientes && resumen_de_venta(venta).pendiente <= 0) {
             return false
@@ -400,9 +501,56 @@ export default {
   },
   mounted() {
     this.cargar()
+    this.centrar_mes_corriente()
   },
   methods: {
     formatear_fecha,
+    etiqueta_corta,
+    etiqueta_larga,
+    /**
+     * true si el mes está elegido.
+     * @param {string} mes `YYYY-MM`
+     * @returns {boolean}
+     */
+    esta_seleccionado(mes) {
+      return this.meses_seleccionados.indexOf(mes) !== -1
+    },
+    /**
+     * Elige o quita un mes (selección múltiple).
+     * @param {string} mes `YYYY-MM`
+     */
+    alternar_mes(mes) {
+      const indice = this.meses_seleccionados.indexOf(mes)
+      if (indice === -1) {
+        this.meses_seleccionados = this.meses_seleccionados.concat([mes])
+      } else {
+        this.meses_seleccionados = this.meses_seleccionados.filter(function (elegido) {
+          return elegido !== mes
+        })
+      }
+    },
+    /**
+     * Vuelve a Todos: sin meses elegidos.
+     */
+    limpiar_meses() {
+      this.meses_seleccionados = []
+    },
+    /**
+     * Deja el botón del mes corriente a la vista dentro de la tira. Mueve solo el scroll
+     * horizontal de la tira (`scrollLeft`): `scrollIntoView` podría correr también el scroll de la
+     * página.
+     */
+    centrar_mes_corriente() {
+      const self = this
+      this.$nextTick(function () {
+        const tira = self.$refs.tira_meses
+        const boton = tira && tira.querySelector ? tira.querySelector('.cobranzas-meses__btn--actual') : null
+        if (!boton) {
+          return
+        }
+        tira.scrollLeft = boton.offsetLeft - (tira.clientWidth - boton.offsetWidth) / 2
+      })
+    },
     format_monto_con_moneda,
     format_por_moneda,
     clase_badge_producto,
@@ -435,8 +583,14 @@ export default {
           if (data.productos && typeof data.productos === 'object' && !Array.isArray(data.productos)) {
             self.productos = data.productos
           }
+          const primera_carga = !self.cargado_alguna_vez
           self.loading = false
           self.cargado_alguna_vez = true
+          /* Las cuotas pueden haber extendido la tira: solo en la primera carga, y si todavía no
+             eligió un mes, se recentra el mes corriente. Un refresco normal no mueve la tira. */
+          if (primera_carga && !self.meses_seleccionados.length) {
+            self.centrar_mes_corriente()
+          }
         })
         .catch(function (error) {
           self.load_error = resolve_error_message(error)
@@ -654,6 +808,43 @@ export default {
 	font-size: 0.75rem;
 	color: #6c757d;
 	margin-top: 0.25rem;
+}
+
+/* Filtro por meses: igual que la tira de Mensualidades, con "Todos" fijo a su izquierda. */
+.ventas-meses {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.25rem;
+}
+
+.ventas-meses__todos {
+	flex: 0 0 auto;
+	min-width: 3.5rem;
+}
+
+.cobranzas-meses {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+	flex-wrap: nowrap;
+	gap: 0.25rem;
+	overflow-x: auto;
+	padding-bottom: 0.5rem;
+	position: relative;
+	scrollbar-width: thin;
+}
+
+.cobranzas-meses__btn {
+	flex: 0 0 auto;
+	position: relative;
+	white-space: nowrap;
+	min-width: 3.5rem;
+}
+
+/* El mes corriente lleva un borde apenas más marcado. */
+.cobranzas-meses__btn--actual:not(.btn-dark) {
+	border-color: #6c757d;
+	color: #212529;
 }
 
 /* La tabla scrollea a lo ancho DENTRO de su caja; la página nunca. */
