@@ -902,7 +902,7 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
-import { desglose_paquete } from '@/components/cobranzas/cotizacion_ia'
+import { desglose_paquete, monto_esperado_para_pago } from '@/components/cobranzas/cotizacion_ia'
 import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
@@ -1017,6 +1017,9 @@ export default {
       viendo_pdf_invoice_id: null,
       // Total de mensualidad confirmado por el backend (el que se factura realmente).
       record_total_mensualidad: 0,
+      // Paquete de IA y total con paquete del snapshot; undefined/null si la API vieja no los manda.
+      snapshot_paquete_ia: undefined,
+      snapshot_total_con_paquete_ia: null,
       // Resultado de la última emisión de factura intentada en esta sesión del modal.
       factura_result: null,
       // Historial completo de facturas emitidas para este cliente (GET client/{id}/facturas, prompt 364).
@@ -1518,13 +1521,15 @@ export default {
      * @returns {void}
      */
     abrir_registrar_pago(periodo) {
-      const esperado = periodo && periodo.monto_esperado !== null && periodo.monto_esperado !== undefined
-        ? periodo.monto_esperado
-        : this.record_total_mensualidad
+      const mes = periodo || this.periodos.find((p) => p.periodo === this.mes_corriente_actual) || null
+      /* El período manda (monto y paquete); si no está cargado se usa el snapshot. Con un paquete de IA
+         sin cotización el helper devuelve null y no se cae a la base del ERP: el monto se carga a mano. */
+      const paquete = mes && mes.paquete_ia !== undefined ? mes.paquete_ia : this.snapshot_paquete_ia
+      const total = this.snapshot_total_con_paquete_ia !== null ? this.snapshot_total_con_paquete_ia : this.record_total_mensualidad
       this.modal_pago = {
         show: true,
-        periodo: periodo ? periodo.periodo : this.mes_corriente_actual,
-        monto_esperado: esperado,
+        periodo: mes ? mes.periodo : this.mes_corriente_actual,
+        monto_esperado: monto_esperado_para_pago(mes, { total_mensualidad: total, paquete_ia: paquete }),
       }
     },
     /**
@@ -1760,6 +1765,10 @@ export default {
       // Lo que quedó guardado en el backend (ver `consumidor_final_guardado` en data()).
       this.consumidor_final_guardado = !!snapshot.facturar_consumidor_final
       this.record_total_mensualidad = Number(snapshot.total_mensualidad || 0)
+      this.snapshot_paquete_ia = snapshot.paquete_ia
+      this.snapshot_total_con_paquete_ia = snapshot.total_con_paquete_ia !== null && snapshot.total_con_paquete_ia !== undefined
+        ? Number(snapshot.total_con_paquete_ia)
+        : null
       /* El snapshot trae el resumen de actualización desde la misión modulo-cobranzas; un backend
          viejo no lo manda y en ese caso se conserva lo que ya hubiera. */
       if (snapshot.actualizacion) {
