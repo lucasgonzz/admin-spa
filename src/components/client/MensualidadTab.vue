@@ -606,7 +606,10 @@
                       <estado-mensualidad-badge :estado_de="periodo" />
                       <div v-if="periodo.observacion" class="text-muted small">{{ periodo.observacion }}</div>
                     </td>
-                    <td class="text-end">{{ periodo.monto_esperado !== null && periodo.monto_esperado !== undefined ? '$' + format_numero(periodo.monto_esperado) : '—' }}</td>
+                    <td class="text-end">{{ periodo.monto_esperado !== null && periodo.monto_esperado !== undefined ? '$' + format_numero(periodo.monto_esperado) : '—' }}
+                      <!-- Desglose del paquete de IA del período, sólo si la API lo informa en el estado. -->
+                      <span v-if="desglose_ia(periodo)" class="d-block small" :class="desglose_ia(periodo).sin_cotizacion ? 'text-danger-emphasis fw-semibold' : 'text-muted'">{{ desglose_ia(periodo).texto }}</span>
+                    </td>
                     <td class="text-end">{{ Number(periodo.monto_pagado || 0) > 0 ? '$' + format_numero(periodo.monto_pagado) : '—' }}</td>
                     <td class="text-nowrap">{{ periodo.factura ? formatear_comprobante(periodo.factura) : '—' }}</td>
                     <td class="text-end text-nowrap">
@@ -899,6 +902,8 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
+import { desglose_paquete } from '@/components/cobranzas/cotizacion_ia'
+import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
    método `formatear_fecha` para timestamps con hora (`created_at`), y el de meses.js es para fechas
@@ -1244,6 +1249,16 @@ export default {
   methods: {
     etiqueta_larga,
     texto_hace_meses,
+    /**
+     * Desglose del paquete de IA de un período (`paquete_ia` del estado del mes) o null si no hay.
+     * @param {Object} periodo
+     * @returns {{texto: string, sin_cotizacion: boolean}|null}
+     */
+    desglose_ia(periodo) {
+      return desglose_paquete(periodo && periodo.paquete_ia, function (importe) {
+        return '$' + format_numero_plano(importe)
+      })
+    },
     /**
      * Fecha `YYYY-MM-DD` o ISO como dd/mm/yyyy, sin pasar por `new Date` (ver meses.js).
      * @param {string|null} fecha
