@@ -40,7 +40,7 @@
     <!-- a la izquierda y la tira de meses scrollea a su lado. Se pueden -->
     <!-- elegir varios meses; el mes corriente va destacado.            -->
     <!-- ============================================================ -->
-    <div class="ventas-meses mb-3">
+    <div class="ventas-meses mb-3" role="group" aria-label="Filtrar por meses de cuota">
       <button
         type="button"
         class="btn btn-sm ventas-meses__todos"
@@ -132,10 +132,7 @@
         </div>
       </div>
       <p v-if="hay_filtros" class="text-muted small mb-2">
-        <template v-if="meses_seleccionados.length">
-          Las cifras suman las ventas completas que tienen cuotas en los meses elegidos, no solo el importe de esas cuotas.
-        </template>
-        <template v-else>Las cifras suman solo lo que muestra el filtro.</template>
+        Las cifras suman los importes completos de las ventas visibles.
       </p>
 
       <p v-if="clientes_visibles.length === 0" class="text-muted small fst-italic mb-0">
@@ -378,11 +375,17 @@ export default {
     meses_del_rango() {
       let desde = sumar_meses(this.mes_corriente_actual, -12)
       let hasta = sumar_meses(this.mes_corriente_actual, 3)
+      const habitual = lista_de_meses(desde, hasta)
+      const reales = []
       const extender = function (mes) {
-        if (mes && mes < desde) {
+        if (!mes) {
+          return
+        }
+        reales.push(mes)
+        if (mes < desde) {
           desde = mes
         }
-        if (mes && mes > hasta) {
+        if (mes > hasta) {
           hasta = mes
         }
       }
@@ -394,7 +397,17 @@ export default {
         })
       })
       this.meses_seleccionados.forEach(extender)
-      return lista_de_meses(desde, hasta)
+      const completo = lista_de_meses(desde, hasta)
+      if (completo.length && completo[completo.length - 1] === hasta) {
+        return completo
+      }
+      /* `lista_de_meses` truncó el rango: se conserva el habitual y cada mes real, sin huecos de relleno. */
+      return habitual
+        .concat(reales)
+        .filter(function (mes, indice, todos) {
+          return todos.indexOf(mes) === indice
+        })
+        .sort()
     },
     /**
      * Clientes a mostrar, cada uno con `ventas_visibles` (las ventas que pasan los filtros). Los
@@ -570,10 +583,14 @@ export default {
           if (data.productos && typeof data.productos === 'object' && !Array.isArray(data.productos)) {
             self.productos = data.productos
           }
+          const primera_carga = !self.cargado_alguna_vez
           self.loading = false
           self.cargado_alguna_vez = true
-          /* Las cuotas pueden haber extendido la tira: se recentra el mes corriente. */
-          self.centrar_mes_corriente()
+          /* Las cuotas pueden haber extendido la tira: solo en la primera carga, y si todavía no
+             eligió un mes, se recentra el mes corriente. Un refresco normal no mueve la tira. */
+          if (primera_carga && !self.meses_seleccionados.length) {
+            self.centrar_mes_corriente()
+          }
         })
         .catch(function (error) {
           self.load_error = resolve_error_message(error)
@@ -813,6 +830,7 @@ export default {
 	gap: 0.25rem;
 	overflow-x: auto;
 	padding-bottom: 0.5rem;
+	position: relative;
 	scrollbar-width: thin;
 }
 

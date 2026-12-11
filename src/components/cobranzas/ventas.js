@@ -449,20 +449,6 @@ export function saldo_de_cuota(cuota) {
 }
 
 /**
- * Cuotas de una venta cuyo mes calendario está entre los elegidos.
- *
- * @param {Object} venta
- * @param {string[]} meses `YYYY-MM` elegidos
- * @returns {Object[]}
- */
-export function cuotas_en_meses(venta, meses) {
-  const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
-  return cuotas.filter(function (cuota) {
-    return meses.indexOf(mes_de_cuota(cuota)) !== -1
-  })
-}
-
-/**
  * true si la venta entra con los meses elegidos: tiene alguna cuota de esos meses y, con
  * `con_saldo`, esa misma cuota todavía tiene saldo. Con la lista vacía (Todos) no filtra.
  *
@@ -475,7 +461,8 @@ export function venta_en_meses(venta, meses, con_saldo) {
   if (!meses.length) {
     return true
   }
-  return cuotas_en_meses(venta, meses).some(function (cuota) {
-    return !con_saldo || saldo_de_cuota(cuota) > 0
+  const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
+  return cuotas.some(function (cuota) {
+    return meses.indexOf(mes_de_cuota(cuota)) !== -1 && (!con_saldo || saldo_de_cuota(cuota) > 0)
   })
 }
