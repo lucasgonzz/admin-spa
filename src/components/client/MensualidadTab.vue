@@ -229,7 +229,13 @@
 
             <!-- Desglose reactivo: se recalcula en el front con cada cambio, sin esperar al backend -->
             <div class="col-12">
-              <table class="table table-sm table-bordered mt-2 mb-0 small">
+              <table class="table table-sm table-bordered mt-2 mb-0 small tabla-ficha">
+                <colgroup>
+                  <col class="col-concepto">
+                  <col class="col-precio">
+                  <col class="col-cuentas">
+                  <col class="col-subtotal">
+                </colgroup>
                 <thead>
                   <tr class="table-light">
                     <th>Concepto</th>
@@ -287,7 +293,10 @@
                   </tr>
                 </tfoot>
               </table>
-              <p class="text-muted small mb-0 mt-1">
+              <p v-if="tabla_ficha.con_paquete" class="text-muted small mb-0 mt-1">
+                La factura toma el importe del período elegido.
+              </p>
+              <p v-else class="text-muted small mb-0 mt-1">
                 El total definitivo lo confirma el backend al guardar (puede diferir por redondeo).
               </p>
             </div>
@@ -2354,5 +2363,23 @@ export default {
 .precios-vigentes .fw-semibold {
   font-size: 1rem;
   line-height: 1.5;
+}
+
+/* Tabla de conceptos de la ficha: en móvil se limita al ancho disponible, sin scroll lateral */
+@media (max-width: 575.98px) {
+  .tabla-ficha {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .tabla-ficha .col-concepto { width: 31%; }
+  .tabla-ficha .col-precio { width: 25%; }
+  .tabla-ficha .col-cuentas { width: 15%; }
+  .tabla-ficha .col-subtotal { width: 29%; }
+  .tabla-ficha th,
+  .tabla-ficha td {
+    padding: 0.2rem 0.25rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
 }
 </style>
