@@ -83,6 +83,25 @@ export function relative_last(ultimo_at, now) {
 }
 
 /**
+ * URL de la que el panel lateral pide los mensajes (misión diagnostico-whatsapp-auto, CA33).
+ *
+ * Por defecto es la del panel del lead de la ficha de oportunidad (`/pipeline-opportunities/<id>/conversaciones/<canal>`).
+ * Si quien monta el panel trae su propia fuente (`fuente_url`, p. ej. la conversación de un diagnóstico), se usa esa tal cual:
+ * así el panel sirve para otros módulos sin cambiar el comportamiento de la ficha.
+ *
+ * @param {{opportunity_id: (number|string|null), canal: string, fuente_url: (string|null|undefined)}} datos Datos del panel.
+ * @returns {string} URL relativa a la API del admin.
+ */
+export function url_del_panel(datos) {
+  // Datos recibidos (vacío si no vino nada).
+  const origen = datos || {}
+  if (typeof origen.fuente_url === 'string' && origen.fuente_url !== '') {
+    return origen.fuente_url
+  }
+  return '/pipeline-opportunities/' + origen.opportunity_id + '/conversaciones/' + origen.canal
+}
+
+/**
  * Indica si algún canal del resumen tiene mensajes.
  *
  * @param {Object|null} resumen Respuesta de `GET .../conversaciones`.
