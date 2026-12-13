@@ -4,6 +4,9 @@
     Va teletransportado al body con z-index 1055 + stack_level * 10 + 5: encima del diálogo de su nivel (BaseModal
     usa 1055 + stack_level * 10) y debajo de un modal hijo del nivel siguiente. Ancho 440 px; a pantalla completa
     en teléfono. Esc o × lo cierran antes que la ficha.
+
+    Reutilizable (misión diagnostico-whatsapp-auto): con `fuente_url` el panel lee de esa URL en vez de la de la ficha,
+    sin pestañas ni enlace, y ofrece los slots `final_del_hilo` (al final de los mensajes) y `pie` (debajo del cuerpo).
   -->
   <teleport to="body">
     <aside class="pl-conv-panel" :style="{ zIndex: panel_z_index }" role="dialog" aria-label="Conversación de WhatsApp">
@@ -13,7 +16,7 @@
           <router-link v-if="link" :to="link.route" class="pl-conv-panel__link" @click="$emit('close')">{{ link.texto }}</router-link>
           <button type="button" class="btn-close" aria-label="Cerrar" @click="$emit('close')"></button>
         </div>
-        <div ref="tabs_el" class="pl-conv-panel__tabs" role="tablist">
+        <div v-if="!con_fuente_propia" ref="tabs_el" class="pl-conv-panel__tabs" role="tablist">
           <button
             v-for="tab in tabs"
             :key="tab.canal"
@@ -43,7 +46,9 @@
           {{ error_text }}
           <button type="button" class="btn btn-link btn-sm p-0 ms-1" @click="load_first">Reintentar</button>
         </p>
-        <p v-else-if="!mensajes.length" class="pl-conv-panel__state">Sin mensajes en este canal.</p>
+        <p v-else-if="!mensajes.length" class="pl-conv-panel__state">
+          {{ con_fuente_propia ? 'Todavía no hay mensajes en esta conversación.' : 'Sin mensajes en este canal.' }}
+        </p>
 
         <template v-if="!loading">
           <section v-for="section in message_date_sections" :key="section.key">
@@ -56,7 +61,11 @@
             />
           </section>
         </template>
+        <!-- Contenido propio de quien monta el panel, al final del hilo (p. ej. los envíos por WhatsApp Web). -->
+        <slot name="final_del_hilo" />
       </div>
+      <!-- Pie propio de quien monta el panel, debajo del cuerpo (p. ej. el compositor). -->
+      <slot name="pie" />
     </aside>
   </teleport>
 </template>
@@ -74,6 +83,7 @@ import {
   header_link,
   merge_older_page,
   to_divider_messages,
+  url_del_panel,
 } from '@/utils/opportunity_conversations'
 
 /**
@@ -88,16 +98,20 @@ export default {
   components: { ConversationMessage },
   mixins: [lead_conversation_date_dividers],
   props: {
-    /** Id de la oportunidad de la ficha. */
-    opportunity_id: { type: [Number, String], required: true },
+    /** Id de la oportunidad de la ficha (no hace falta si se pasa `fuente_url`). */
+    opportunity_id: { type: [Number, String], default: null },
     /** Canal con el que se abre: lead, soporte, personal o todo. */
     canal: { type: String, default: 'todo' },
     /** Resumen por canal (`GET .../conversaciones`), para las pestañas y los enlaces; puede ser null. */
     resumen: { type: Object, default: null },
     /** Nivel de apilamiento de la ficha (0 en el tablero, 1 sobre el modal del cliente). */
     stack_level: { type: Number, default: 0 },
+    /** URL propia de la que leer la conversación (p. ej. `/cuestionarios/3/conversacion`); sin ella se usa la de la ficha. */
+    fuente_url: { type: String, default: null },
+    /** Título del encabezado cuando hay fuente propia (null = el de siempre, «WhatsApp · canal»). */
+    titulo: { type: String, default: null },
   },
-  emits: ['close'],
+  emits: ['close', 'cargado'],
   data() {
     return {
       /** Canal que se está viendo. */
@@ -127,8 +141,15 @@ export default {
     panel_z_index() {
       return 1055 + this.stack_level * 10 + 5
     },
-    /** @returns {string} Título del encabezado según el canal. */
+    /** @returns {boolean} true si el panel lee de una fuente propia (sin pestañas ni enlace de la ficha). */
+    con_fuente_propia() {
+      return !!this.fuente_url
+    },
+    /** @returns {string} Título del encabezado: el pasado por quien monta el panel o el del canal. */
     title() {
+      if (this.con_fuente_propia && this.titulo) {
+        return this.titulo
+      }
       return 'WhatsApp · ' + channel_label(this.active_canal)
     },
     /** @returns {Array<Object>} Pestañas (un botón por canal + «Todo junto»). */
@@ -137,7 +158,7 @@ export default {
     },
     /** @returns {Object|null} Enlace a la herramienta de origen del canal visible. */
     link() {
-      return header_link(this.active_canal, this.resumen)
+      return this.con_fuente_propia ? null : header_link(this.active_canal, this.resumen)
     },
     /** @returns {boolean} true si se ofrece «Ver anteriores». */
     can_load_older_page() {
@@ -213,7 +234,7 @@ export default {
      * @returns {string}
      */
     channel_url() {
-      return '/pipeline-opportunities/' + this.opportunity_id + '/conversaciones/' + this.active_canal
+      return url_del_panel({ opportunity_id: this.opportunity_id, canal: this.active_canal, fuente_url: this.fuente_url })
     },
 
     /** Baja el scroll del panel hasta el último mensaje. */
@@ -243,6 +264,7 @@ export default {
           self.mensajes = Array.isArray(data.mensajes) ? data.mensajes : []
           self.pagina = { hay_mas: data.hay_mas === true, antes_de: data.antes_de || null }
           self.loading = false
+          self.$emit('cargado', data)
           self.$nextTick(self.scroll_to_bottom)
         })
         .catch(function (error) {
@@ -251,6 +273,53 @@ export default {
           }
           self.loading = false
           self.error_text = resolve_error_message(error) || 'No se pudo cargar la conversación.'
+        })
+    },
+
+    /**
+     * Vuelve a pedir la página más nueva (método público: lo llama quien monta el panel con `ref`).
+     *
+     * Sin `silencioso` equivale a `load_first` (vacía la vista y muestra «Cargando»). Con `silencioso: true` no vacía
+     * nada ni muestra errores: reemplaza la primera página conservando lo que se haya cargado hacia atrás y deja el
+     * scroll abajo sólo si ya estaba abajo, para no sacar de lugar a quien está leyendo mensajes viejos.
+     *
+     * @param {{silencioso: boolean}} [opciones] `silencioso` true para el refresco periódico.
+     */
+    recargar({ silencioso = false } = {}) {
+      const self = this
+      if (!silencioso) {
+        this.load_first()
+        return
+      }
+      // Sin pedidos cruzados: si ya hay una carga en curso, el refresco silencioso espera al próximo ciclo.
+      if (this.loading || this.loading_older) {
+        return
+      }
+      const seq = ++this.request_seq
+      const el = this.$refs.scroll_el
+      // Estaba pegado al final (margen de 40 px): sólo entonces el mensaje nuevo lo arrastra hacia abajo.
+      const estaba_abajo = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40
+      api
+        .get(this.channel_url(), { params: { limite: 50 }, silent_error: true })
+        .then(function (res) {
+          if (seq !== self.request_seq) {
+            return
+          }
+          const data = res.data || {}
+          const nuevos = Array.isArray(data.mensajes) ? data.mensajes : []
+          const fusion = merge_older_page(nuevos, self.mensajes)
+          // Si había mensajes más viejos ya cargados se conservan y se queda el cursor hacia atrás de antes.
+          if (fusion.length === nuevos.length) {
+            self.pagina = { hay_mas: data.hay_mas === true, antes_de: data.antes_de || null }
+          }
+          self.mensajes = fusion
+          self.$emit('cargado', data)
+          if (estaba_abajo) {
+            self.$nextTick(self.scroll_to_bottom)
+          }
+        })
+        .catch(function () {
+          /* Refresco en segundo plano: si falla se vuelve a intentar en el próximo ciclo, sin molestar. */
         })
     },
 

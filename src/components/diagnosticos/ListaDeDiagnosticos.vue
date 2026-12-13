@@ -25,6 +25,7 @@
               <div class="fw-semibold text-break">{{ fila.contacto.nombre || '—' }}</div>
               <div class="small text-muted text-break">{{ fila.contacto.negocio || '—' }}</div>
               <span v-if="fila.ensayo" class="badge text-bg-light border">Ensayo</span>
+              <span v-for="marca in marcas(fila)" :key="marca" class="badge ms-1" :class="clase_de_la_marca(marca)">{{ marca }}</span>
             </td>
             <td class="text-nowrap small">{{ fila.contacto.whatsapp || '—' }}</td>
             <td>
@@ -56,6 +57,7 @@
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span class="diagnosticos-badge" :class="clase_del_resultado(fila.resultado)">{{ fila.resultado_label || fila.resultado }}</span>
             <span v-if="fila.ensayo" class="badge text-bg-light border">Ensayo</span>
+            <span v-for="marca in marcas(fila)" :key="marca" class="badge" :class="clase_de_la_marca(marca)">{{ marca }}</span>
             <span class="small text-muted ms-auto">{{ fecha(fila) }}</span>
           </div>
           <div class="fw-semibold text-break">{{ fila.contacto.nombre || '—' }}</div>
@@ -95,6 +97,7 @@ import ViewPagination from '@/common-vue/components/view/Pagination.vue'
 import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
 import { enlace_de_whatsapp, ruta_de_la_ficha, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
+import { marcas_de_whatsapp } from '@/utils/conversacion_diagnostico'
 
 /**
  * Lista de diagnósticos: tabla en escritorio y tarjetas en teléfono/tablet. No pide nada: recibe la página
@@ -129,6 +132,31 @@ export default {
      */
     fecha(fila) {
       return formatear_fecha_argentina(fila.created_at) || '—'
+    },
+    /**
+     * Marcas de WhatsApp del registro («Respondió», «Sugerencia lista», «Mandalo vos», «Programado»); vacío si la API no manda el bloque.
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string[]}
+     */
+    marcas(fila) {
+      return marcas_de_whatsapp(fila)
+    },
+    /**
+     * Color del badge de una marca: «Mandalo vos» es una alerta (rojo), «Sugerencia lista» pide atención (ámbar),
+     * «Programado» es neutra (gris) y «Respondió» es informativa (azul).
+     *
+     * @param {string} marca Texto de la marca.
+     * @returns {string} Clases de Bootstrap.
+     */
+    clase_de_la_marca(marca) {
+      if (marca === 'Mandalo vos') {
+        return 'text-bg-danger'
+      }
+      if (marca === 'Programado') {
+        return 'text-bg-secondary'
+      }
+      return marca === 'Sugerencia lista' ? 'text-bg-warning' : 'text-bg-primary'
     },
     /**
      * Texto de la reunión que pidió ('' si no pidió).

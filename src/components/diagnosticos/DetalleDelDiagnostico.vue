@@ -32,8 +32,14 @@
     <p class="mb-3 text-break"><span class="text-muted">Atribución:</span> {{ atribucion_texto }}</p>
 
     <div class="d-flex flex-wrap gap-2">
-      <a v-if="enlace" class="btn btn-success" :href="enlace" target="_blank" rel="noopener">WhatsApp</a>
-      <router-link v-if="ficha" class="btn btn-outline-secondary" :to="ficha" @click="$emit('cerrar')">Ficha del lead</router-link>
+      <a v-if="enlace" class="btn btn-success diagnosticos-detalle__accion" :href="enlace" target="_blank" rel="noopener">WhatsApp</a>
+      <button
+        v-if="conversacion_habilitada"
+        type="button"
+        class="btn btn-primary diagnosticos-detalle__accion"
+        @click="$emit('ver_conversacion', cuestionario)"
+      >Ver conversación de WhatsApp</button>
+      <router-link v-if="ficha" class="btn btn-outline-secondary diagnosticos-detalle__accion" :to="ficha" @click="$emit('cerrar')">Ficha del lead</router-link>
     </div>
   </div>
 </template>
@@ -52,8 +58,10 @@ export default {
   props: {
     /** Registro del listado (forma de C5 más `lead_id` y `lead`); null si no hay uno elegido. */
     cuestionario: { type: Object, default: null },
+    /** true si el admin puede ver la conversación de WhatsApp (viene del listado; sin el campo, no se muestra el botón). */
+    conversacion_habilitada: { type: Boolean, default: false },
   },
-  emits: ['cerrar'],
+  emits: ['cerrar', 'ver_conversacion'],
   computed: {
     /** Fecha del envío en hora argentina. */
     fecha() {
@@ -100,6 +108,14 @@ export default {
   font-size: 0.75rem;
   font-weight: 600;
   color: #fff;
+}
+/* Botones del detalle: al menos 44 px de alto en teléfono para el dedo. */
+@media (max-width: 767.98px) {
+  .diagnosticos-detalle__accion {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 .cuestionario-badge--calificado {
   background: #198754;
