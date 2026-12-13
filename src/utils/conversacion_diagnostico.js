@@ -144,6 +144,54 @@ export function etiqueta_del_envio(envio) {
   return ETIQUETAS_DEL_ENVIO[estado] || 'Estado desconocido'
 }
 
+/** Texto cuando el envío encolado sale enseguida (o la API vieja no manda la hora). */
+const TEXTO_DE_ENCOLADO_INMEDIATO = 'Quedó en la cola de WhatsApp Web: sale en unos minutos.'
+
+/** Cuánto tiene que faltar (en milisegundos) para que el aviso diga la hora en vez de «en unos minutos»: 2 minutos. */
+const MARGEN_DE_ENCOLADO_MS = 2 * 60 * 1000
+
+/**
+ * Texto que se muestra al encolar un mensaje por WhatsApp Web (respuesta 202). Fuera de la franja 08:30–21:30 la API
+ * programa el envío para la próxima apertura, y el aviso tiene que decir a qué hora sale en vez de prometer «unos minutos».
+ *
+ * @param {{programado_para: (string|null)}|null|undefined} envio Objeto `Envio` del 202 (puede faltar con la API vieja).
+ * @param {Date|number} ahora Instante actual (se inyecta para poder testearlo).
+ * @returns {string} «…sale a partir de las 08:30[ de mañana | del DD/MM].» si `programado_para` es más de 2 minutos futuro;
+ *   si no, «…sale en unos minutos.».
+ */
+export function texto_de_encolado(envio, ahora) {
+  /** Fecha programada tal como vino (o vacío). */
+  const programado = envio && typeof envio.programado_para === 'string' ? envio.programado_para : ''
+  /** `DD/MM/YYYY HH:mm` en hora argentina de la programación (vacío si no se puede leer). */
+  const programado_ar = formatear_fecha_argentina(programado)
+  /** Instante actual en milisegundos. */
+  const ahora_ms = ahora instanceof Date ? ahora.getTime() : Number(ahora)
+  if (programado_ar === '' || programado_ar.length < 16 || Number.isNaN(ahora_ms)) {
+    return TEXTO_DE_ENCOLADO_INMEDIATO
+  }
+  // Con zona (la API manda ISO con offset) Date lo interpreta bien; sin zona se toma como hora argentina.
+  /** Instante programado en milisegundos. */
+  const programado_ms = /(Z|[+-]\d{2}:?\d{2})$/.test(programado.trim())
+    ? new Date(programado.trim().replace(' ', 'T')).getTime()
+    : new Date(programado.trim().replace(' ', 'T') + '-03:00').getTime()
+  if (Number.isNaN(programado_ms) || programado_ms - ahora_ms <= MARGEN_DE_ENCOLADO_MS) {
+    return TEXTO_DE_ENCOLADO_INMEDIATO
+  }
+  /** `DD/MM/YYYY HH:mm` de «ahora» en hora argentina. */
+  const ahora_ar = formatear_fecha_argentina(new Date(ahora_ms).toISOString())
+  /** Hora de salida. */
+  const hora = programado_ar.slice(11, 16)
+  /** Día de hoy y día de salida (DD/MM/YYYY). */
+  const dia_programado = programado_ar.slice(0, 10)
+  if (dia_programado === ahora_ar.slice(0, 10)) {
+    return 'Quedó en la cola de WhatsApp Web: sale a partir de las ' + hora + '.'
+  }
+  /** Mañana en hora argentina: se suma un día al día de hoy argentino. */
+  const manana = formatear_fecha_argentina(new Date(ahora_ms + 24 * 60 * 60 * 1000).toISOString()).slice(0, 10)
+  return 'Quedó en la cola de WhatsApp Web: sale a partir de las ' + hora +
+    (dia_programado === manana ? ' de mañana.' : ' del ' + dia_programado.slice(0, 5) + '.')
+}
+
 /**
  * Por dónde sale un mensaje de Lucas según la ventana de 24 h de WhatsApp: con la ventana abierta por la API de WhatsApp
  * (`cloud_api`) y con la ventana cerrada por la cola de WhatsApp Web (`whatsapp_web`), que depende de que el worker esté vivo.
@@ -185,7 +233,7 @@ export function puede_grabar_audio(ventana) {
  * Marcas que se muestran en la lista de Diagnósticos junto al badge Ensayo.
  *
  * Además de las dos marcas de la respuesta del lead, avisa del estado del primer contacto automático: «Mandalo vos» si no
- * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola.
+ * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola (salvo que el lead ya haya respondido: ese envío se omite).
  *
  * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean, primer_contacto: (string|null)}|null)}|null|undefined} fila Registro del listado.
  * @returns {string[]} «Respondió», «Sugerencia lista», «Mandalo vos» y/o «Programado»; [] sin bloque `whatsapp` (API vieja o admin sin acceso).
@@ -205,7 +253,8 @@ export function marcas_de_whatsapp(fila) {
   const primer_contacto = bloque ? bloque.primer_contacto : null
   if (primer_contacto === 'vencido' || primer_contacto === 'fallo' || primer_contacto === 'incierto') {
     marcas.push('Mandalo vos')
-  } else if (primer_contacto === 'programado') {
+  } else if (primer_contacto === 'programado' && !(bloque && bloque.respondio === true)) {
+    // Si el lead ya respondió, el primer contacto programado no sale (se omite): «Programado» sería engañoso.
     marcas.push('Programado')
   }
   return marcas

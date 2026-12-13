@@ -127,6 +127,14 @@ test('F7: «Programado» cuando el primer contacto está programado', async func
 	)
 })
 
+test('F7: con el lead ya respondido, un primer contacto programado no marca «Programado» (se va a omitir)', async function () {
+	const { marcas_de_whatsapp } = await cargar_util()
+	assert.deepEqual(
+		marcas_de_whatsapp({ whatsapp: { respondio: true, sugerencia_lista: false, primer_contacto: 'programado' } }),
+		['Respondió']
+	)
+})
+
 test('F7: las marcas nuevas se suman a las de siempre y los demás estados no marcan nada', async function () {
 	const { marcas_de_whatsapp } = await cargar_util()
 	assert.deepEqual(

@@ -63,7 +63,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
 import { mensaje_de_error_del_listado } from '@/utils/diagnosticos'
-import { nuevo_op, op_para_reintento, url_de_la_conversacion } from '@/utils/conversacion_diagnostico'
+import { nuevo_op, op_para_reintento, texto_de_encolado, url_de_la_conversacion } from '@/utils/conversacion_diagnostico'
 import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
 import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
 import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
@@ -239,9 +239,10 @@ export default {
         .then(function (respuesta) {
           self.enviando = false
           self.intento_anterior = null
-          // 202 = quedó en la cola de WhatsApp Web (ventana cerrada); 200 = salió por WhatsApp.
+          // 202 = quedó en la cola de WhatsApp Web (ventana cerrada); 200 = salió por WhatsApp. Fuera de la franja
+          // 08:30–21:30 el 202 trae `programado_para` futuro y el aviso dice a qué hora sale.
           self.aviso = respuesta.status === 202
-            ? 'Quedó en la cola de WhatsApp Web: sale en unos minutos.'
+            ? texto_de_encolado(respuesta.data && respuesta.data.envio, new Date())
             : 'Mensaje enviado.'
           if (origen === 'sugerencia') {
             self.sugerencia = null
