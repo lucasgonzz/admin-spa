@@ -41,8 +41,10 @@
     </base-modal>
 
     <!-- Conversación de WhatsApp: panel lateral encima del detalle (z-index 1060 > 1055), también desde ?conversacion=<id>. -->
+    <!-- :key remonta el panel al cambiar de diagnóstico: no mezcla teléfonos ni manda lo escrito para el anterior. -->
     <conversacion-del-diagnostico
       v-if="conversacion_elegida"
+      :key="conversacion_elegida.id"
       :cuestionario="conversacion_elegida"
       @cerrar="cerrar_conversacion"
     />
