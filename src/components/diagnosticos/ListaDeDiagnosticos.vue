@@ -134,7 +134,7 @@ export default {
       return formatear_fecha_argentina(fila.created_at) || '—'
     },
     /**
-     * Marcas de WhatsApp del registro («Respondió», «Sugerencia lista»); vacío si la API no manda el bloque.
+     * Marcas de WhatsApp del registro («Respondió», «Sugerencia lista», «Mandalo vos», «Programado»); vacío si la API no manda el bloque.
      *
      * @param {Object} fila Registro del listado.
      * @returns {string[]}
@@ -143,12 +143,19 @@ export default {
       return marcas_de_whatsapp(fila)
     },
     /**
-     * Color del badge de una marca: «Sugerencia lista» pide atención (ámbar) y «Respondió» es informativa (azul).
+     * Color del badge de una marca: «Mandalo vos» es una alerta (rojo), «Sugerencia lista» pide atención (ámbar),
+     * «Programado» es neutra (gris) y «Respondió» es informativa (azul).
      *
      * @param {string} marca Texto de la marca.
      * @returns {string} Clases de Bootstrap.
      */
     clase_de_la_marca(marca) {
+      if (marca === 'Mandalo vos') {
+        return 'text-bg-danger'
+      }
+      if (marca === 'Programado') {
+        return 'text-bg-secondary'
+      }
       return marca === 'Sugerencia lista' ? 'text-bg-warning' : 'text-bg-primary'
     },
     /**

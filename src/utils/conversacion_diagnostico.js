@@ -184,8 +184,11 @@ export function puede_grabar_audio(ventana) {
 /**
  * Marcas que se muestran en la lista de Diagnósticos junto al badge Ensayo.
  *
- * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean}|null)}|null|undefined} fila Registro del listado.
- * @returns {string[]} «Respondió» y/o «Sugerencia lista»; [] sin bloque `whatsapp` (API vieja o admin sin acceso).
+ * Además de las dos marcas de la respuesta del lead, avisa del estado del primer contacto automático: «Mandalo vos» si no
+ * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola.
+ *
+ * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean, primer_contacto: (string|null)}|null)}|null|undefined} fila Registro del listado.
+ * @returns {string[]} «Respondió», «Sugerencia lista», «Mandalo vos» y/o «Programado»; [] sin bloque `whatsapp` (API vieja o admin sin acceso).
  */
 export function marcas_de_whatsapp(fila) {
   /** Bloque de WhatsApp de la fila (null si no hay). */
@@ -197,6 +200,13 @@ export function marcas_de_whatsapp(fila) {
   }
   if (bloque && bloque.sugerencia_lista === true) {
     marcas.push('Sugerencia lista')
+  }
+  /** Estado del primer contacto automático (ausente en la API vieja: no marca nada). */
+  const primer_contacto = bloque ? bloque.primer_contacto : null
+  if (primer_contacto === 'vencido' || primer_contacto === 'fallo' || primer_contacto === 'incierto') {
+    marcas.push('Mandalo vos')
+  } else if (primer_contacto === 'programado') {
+    marcas.push('Programado')
   }
   return marcas
 }
