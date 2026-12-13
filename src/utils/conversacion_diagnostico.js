@@ -13,9 +13,6 @@ import { formatear_fecha_argentina } from './fecha_argentina.js'
 /** Máximo de burbujas que acepta el contrato en un mismo envío. */
 export const MAXIMO_DE_BURBUJAS = 6
 
-/** Cada cuántos milisegundos el panel abierto vuelve a pedir la conversación (nuevos mensajes y estado de los envíos). */
-export const INTERVALO_DE_REFRESCO_MS = 20000
-
 /**
  * Textos fijos de la etiqueta de cada uno de los 11 estados de un envío por WhatsApp Web (los de `programado` y el
  * resto con hora se arman aparte). El estado `programado` no está acá porque lleva la hora.
@@ -54,6 +51,24 @@ export function separar_burbujas(texto) {
     }
   })
   return burbujas.slice(0, MAXIMO_DE_BURBUJAS)
+}
+
+/**
+ * Indica si lo escrito tiene más burbujas que las que acepta un envío (`separar_burbujas` se queda con las primeras
+ * MAXIMO_DE_BURBUJAS y descarta el resto en silencio, por eso el panel avisa antes de mandar).
+ *
+ * @param {string|null|undefined} texto Texto del compositor o de la sugerencia.
+ * @returns {boolean} true si hay más de MAXIMO_DE_BURBUJAS bloques separados por línea en blanco.
+ */
+export function hay_burbujas_de_mas(texto) {
+  if (typeof texto !== 'string') {
+    return false
+  }
+  /** Bloques no vacíos separados por líneas en blanco. */
+  const bloques = texto.split(/\n\s*\n/).filter(function (trozo) {
+    return trozo.trim() !== ''
+  })
+  return bloques.length > MAXIMO_DE_BURBUJAS
 }
 
 /**

@@ -1,0 +1,407 @@
+<template>
+  <!--
+    Orquestador de «Ver conversación de WhatsApp» de un diagnóstico (misión diagnostico-whatsapp-auto, SPA-1). Monta el
+    panel lateral de conversaciones del lead con la conversación del diagnóstico como fuente propia (el panel sólo
+    muestra los mensajes) y le pone los envíos por WhatsApp Web al final del hilo y, debajo, la sugerencia y el
+    compositor. Acá viven el estado y los pedidos; los tres sub-componentes sólo pintan y emiten.
+  -->
+  <conversation-sidebar
+    ref="panel"
+    :fuente_url="url"
+    :titulo="titulo"
+    :stack_level="0"
+    @close="$emit('cerrar')"
+    @cargado="al_cargar"
+  >
+    <template #final_del_hilo>
+      <div v-if="envios.length" class="conv-diag__envios">
+        <envio-por-whatsapp-web
+          v-for="envio in envios"
+          :key="envio.id"
+          :envio="envio"
+          :ocupado="envio_ocupado === envio.id"
+          @cancelar="cambiar_envio($event, 'cancelar')"
+          @reprogramar="cambiar_envio($event, 'reprogramar')"
+        />
+      </div>
+    </template>
+
+    <template #pie>
+      <div class="conv-diag__pie">
+        <p v-if="aviso" class="conv-diag__aviso">{{ aviso }}</p>
+        <p v-if="error_de_la_sugerencia" class="conv-diag__error">{{ error_de_la_sugerencia }}</p>
+        <p v-if="error_de_envio_de_tarjeta" class="conv-diag__error">{{ error_de_envio_de_tarjeta }}</p>
+
+        <sugerencia-de-respuesta
+          v-if="sugiriendo || (sugerencia && (sugerencia.estado === 'lista' || sugerencia.estado === 'fallida'))"
+          :sugerencia="sugerencia"
+          :generando="sugiriendo"
+          :ocupado="enviando"
+          :error="error_de_envio_de_sugerencia"
+          @enviar="enviar_sugerencia"
+          @otra="sugerir"
+          @descartar="descartar_sugerencia"
+        />
+
+        <composer-de-whatsapp
+          ref="composer"
+          :ventana="ventana"
+          :worker="worker"
+          :enviando="enviando"
+          :sugiriendo="sugiriendo"
+          :error="error_de_envio_del_composer"
+          @enviar="enviar_desde_composer"
+          @audio="enviar_audio"
+          @sugerir="sugerir"
+        />
+      </div>
+    </template>
+  </conversation-sidebar>
+</template>
+
+<script>
+import api, { resolve_error_message } from '@/utils/axios'
+import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
+import { mensaje_de_error_del_listado } from '@/utils/diagnosticos'
+import { nuevo_op, op_para_reintento, url_de_la_conversacion } from '@/utils/conversacion_diagnostico'
+import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
+import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
+import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
+
+/** Cada cuántos milisegundos la conversación abierta vuelve a pedir mensajes nuevos y el estado de los envíos (20 s). */
+const REFRESCO_EN_MS = 20000
+
+/**
+ * Conversación de WhatsApp de un diagnóstico, dentro del módulo Diagnósticos. Guarda lo que devuelve
+ * `GET cuestionarios/{id}/conversacion` además de los mensajes (ventana de 24 h, primer contacto, envíos por WhatsApp Web,
+ * sugerencia y estado del worker), lo refresca cada 20 s mientras está abierta y hace los pedidos de enviar texto o audio,
+ * pedir/descartar una sugerencia y cancelar/reprogramar un envío. Contrato: `.mision/PLAN.md`, MC-2 (C1).
+ *
+ * Se monta con `v-if` desde el módulo: existir = estar abierta. Lo que el servidor no manda (API más vieja o más nueva)
+ * queda con un valor por defecto: sin `ventana` se la considera cerrada y sin `worker` no se avisa nada.
+ */
+export default {
+  name: 'ConversacionDelDiagnostico',
+  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp },
+  props: {
+    /** Registro del listado (al menos `id`; con `contacto` el título lleva el nombre sin esperar la respuesta). */
+    cuestionario: { type: Object, required: true },
+  },
+  emits: ['cerrar'],
+  data() {
+    return {
+      /** Contacto que informó la última respuesta del servidor (para el título cuando el listado no lo trae). */
+      contacto_del_servidor: null,
+      /** Ventana de 24 h: `{abierta, vence_at}`. Hasta que llega la respuesta se la considera cerrada. */
+      ventana: { abierta: false, vence_at: null },
+      /** Envío del primer contacto automático (null si no hubo). */
+      primer_contacto: null,
+      /** Envíos que Lucas mandó con la ventana cerrada, el más nuevo al final. */
+      envios_web: [],
+      /** Última sugerencia (lista o fallida) o null. */
+      sugerencia: null,
+      /** Estado del worker de WhatsApp Web (null si la API no lo informa). */
+      worker: null,
+      /** true mientras se manda un mensaje o un audio. */
+      enviando: false,
+      /** true mientras se arma una sugerencia. */
+      sugiriendo: false,
+      /** Id del envío que se está cancelando o reprogramando (null si ninguno). */
+      envio_ocupado: null,
+      /** Último intento de envío que no terminó bien: `{op, burbujas}`, para reintentar con el mismo `op`. */
+      intento_anterior: null,
+      /** Aviso de éxito del último envío ('' si no hay). */
+      aviso: '',
+      /** Error del último envío hecho desde el compositor. */
+      error_de_envio_del_composer: '',
+      /** Error del último envío hecho desde la sugerencia. */
+      error_de_envio_de_sugerencia: '',
+      /** Error de pedir o descartar la sugerencia. */
+      error_de_la_sugerencia: '',
+      /** Error de cancelar o reprogramar un envío. */
+      error_de_envio_de_tarjeta: '',
+      /** Temporizador del refresco periódico. */
+      temporizador: null,
+    }
+  },
+  computed: {
+    /** URL de la conversación (contrato C1). */
+    url() {
+      return url_de_la_conversacion(this.cuestionario.id)
+    },
+    /** Título del panel: «WhatsApp · <nombre o negocio>». */
+    titulo() {
+      /** Contacto del listado o, si no está, el de la respuesta del servidor. */
+      const contacto = this.cuestionario.contacto || this.contacto_del_servidor || {}
+      /** Nombre a mostrar (vacío si no hay ninguno). */
+      const nombre = contacto.nombre || contacto.negocio || ''
+      return nombre ? 'WhatsApp · ' + nombre : 'WhatsApp del diagnóstico'
+    },
+    /** Todos los envíos por WhatsApp Web en orden: el primer contacto y después los manuales. */
+    envios() {
+      return (this.primer_contacto ? [this.primer_contacto] : []).concat(this.envios_web)
+    },
+  },
+  mounted() {
+    const self = this
+    // Mientras está abierta se vuelve a pedir la conversación cada 20 s (mensajes nuevos, estado de los envíos).
+    this.temporizador = setInterval(function () {
+      self.refrescar()
+    }, REFRESCO_EN_MS)
+  },
+  beforeUnmount() {
+    if (this.temporizador) {
+      clearInterval(this.temporizador)
+      this.temporizador = null
+    }
+  },
+  methods: {
+    /**
+     * Refresco periódico en silencio: no se hace con la pestaña oculta ni mientras hay un envío o una sugerencia en vuelo
+     * (la respuesta de ese pedido ya trae el estado nuevo y el refresco lo pisaría).
+     */
+    refrescar() {
+      if (document.hidden || this.enviando || this.sugiriendo || this.envio_ocupado !== null) {
+        return
+      }
+      this.recargar_panel()
+    },
+    /** Le pide al panel que vuelva a leer la conversación sin vaciarla ni mostrar errores. */
+    recargar_panel() {
+      /** Panel montado (no existe un instante antes de montarse). */
+      const panel = this.$refs.panel
+      if (panel) {
+        panel.recargar({ silencioso: true })
+      }
+    },
+    /**
+     * Guarda lo que trae la respuesta de la conversación además de los mensajes (el panel emite `cargado` en cada lectura).
+     *
+     * @param {Object} datos Cuerpo de `GET cuestionarios/{id}/conversacion`.
+     */
+    al_cargar(datos) {
+      /** Cuerpo de la respuesta (vacío si vino algo raro). */
+      const cuerpo = datos || {}
+      this.ventana = cuerpo.ventana || { abierta: false, vence_at: null }
+      this.primer_contacto = cuerpo.primer_contacto || null
+      this.envios_web = Array.isArray(cuerpo.envios_web) ? cuerpo.envios_web : []
+      this.worker = cuerpo.worker || null
+      this.contacto_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.contacto ? cuerpo.cuestionario.contacto : null
+      // Un pedido de sugerencia en vuelo manda: su respuesta es la que vale; la del refresco se toma sólo si no hay uno.
+      if (!this.sugiriendo) {
+        this.sugerencia = cuerpo.sugerencia || null
+      }
+    },
+    /**
+     * Motivo legible de un pedido fallido: primero el de `errores` (422 de validación) y si no el mensaje común.
+     *
+     * @param {Object} falla Error de axios.
+     * @returns {string}
+     */
+    mensaje_de(falla) {
+      return mensaje_de_error_del_listado(falla) || resolve_error_message(falla)
+    },
+    /**
+     * Código de error que manda la API en el cuerpo (`{message, code}`), o '' si no hay.
+     *
+     * @param {Object} falla Error de axios.
+     * @returns {string}
+     */
+    codigo_de(falla) {
+      return falla && falla.response && falla.response.data && falla.response.data.code ? falla.response.data.code : ''
+    },
+    /**
+     * Manda burbujas de texto (de la sugerencia editada o del compositor). Un reintento del mismo texto reusa el `op`, así
+     * el servidor no lo manda dos veces aunque la primera respuesta se haya perdido.
+     *
+     * @param {string[]} burbujas Burbujas a enviar (1 a 6).
+     * @param {number|null} sugerencia_id Id de la sugerencia de la que salieron (null si las escribió Lucas).
+     * @param {string} origen `composer` o `sugerencia`: dónde se muestra el error y qué se limpia si sale bien.
+     */
+    enviar_burbujas(burbujas, sugerencia_id, origen) {
+      const self = this
+      if (this.enviando) {
+        return
+      }
+      /** `op` de este envío: el del intento anterior si es el mismo texto. */
+      const op = op_para_reintento(this.intento_anterior, burbujas)
+      this.intento_anterior = { op: op, burbujas: burbujas }
+      /** Cuerpo del pedido (contrato C1, punto 3). */
+      const cuerpo = { burbujas: burbujas, op: op }
+      if (sugerencia_id) {
+        cuerpo.sugerencia_id = sugerencia_id
+      }
+      this.enviando = true
+      this.aviso = ''
+      this.error_de_envio_del_composer = ''
+      this.error_de_envio_de_sugerencia = ''
+      api.post(this.url + '/enviar', cuerpo, { silent_error: true })
+        .then(function (respuesta) {
+          self.enviando = false
+          self.intento_anterior = null
+          // 202 = quedó en la cola de WhatsApp Web (ventana cerrada); 200 = salió por WhatsApp.
+          self.aviso = respuesta.status === 202
+            ? 'Quedó en la cola de WhatsApp Web: sale en unos minutos.'
+            : 'Mensaje enviado.'
+          if (origen === 'sugerencia') {
+            self.sugerencia = null
+          } else if (self.$refs.composer) {
+            self.$refs.composer.limpiar()
+          }
+          self.recargar_panel()
+        })
+        .catch(function (falla) {
+          self.enviando = false
+          // Mismo `op` con otro contenido: ese intento ya no sirve, el próximo arranca de cero.
+          if (self.codigo_de(falla) === 'op_con_otro_contenido') {
+            self.intento_anterior = null
+          }
+          const mensaje = self.mensaje_de(falla)
+          if (origen === 'sugerencia') {
+            self.error_de_envio_de_sugerencia = mensaje
+          } else {
+            self.error_de_envio_del_composer = mensaje
+          }
+        })
+    },
+    /**
+     * Envío de lo escrito en el compositor.
+     *
+     * @param {string[]} burbujas Burbujas del compositor.
+     */
+    enviar_desde_composer(burbujas) {
+      this.enviar_burbujas(burbujas, null, 'composer')
+    },
+    /**
+     * Envío de la sugerencia editada.
+     *
+     * @param {{burbujas: string[], sugerencia_id: (number|null)}} datos Burbujas editadas y id de la sugerencia.
+     */
+    enviar_sugerencia(datos) {
+      this.enviar_burbujas(datos.burbujas, datos.sugerencia_id, 'sugerencia')
+    },
+    /**
+     * Manda un audio grabado (sólo posible con la ventana abierta). Cada grabación lleva su propio `op`.
+     *
+     * @param {Blob} blob Audio ogg/opus grabado por el mixin.
+     */
+    enviar_audio(blob) {
+      const self = this
+      /** Formulario multipart del contrato C1 (punto 4). */
+      const formulario = new FormData()
+      formulario.append('audio', blob, 'audio.ogg')
+      formulario.append('op', nuevo_op())
+      this.enviando = true
+      this.aviso = ''
+      this.error_de_envio_del_composer = ''
+      api.post(this.url + '/audio', formulario, { headers: { 'Content-Type': 'multipart/form-data' }, silent_error: true })
+        .then(function () {
+          self.enviando = false
+          self.aviso = 'Audio enviado.'
+          self.recargar_panel()
+        })
+        .catch(function (falla) {
+          self.enviando = false
+          self.error_de_envio_del_composer = self.mensaje_de(falla)
+        })
+    },
+    /**
+     * Pide una respuesta sugerida. Si ya hay una lista, la nueva la reemplaza («Otra sugerencia»). La IA puede tardar
+     * hasta un minuto, por eso se muestra «Armando la respuesta sugerida…».
+     */
+    sugerir() {
+      const self = this
+      if (this.sugiriendo || this.enviando) {
+        return
+      }
+      this.sugiriendo = true
+      this.error_de_la_sugerencia = ''
+      this.aviso = ''
+      api.post(this.url + '/sugerencia', { reemplazar: !!(this.sugerencia && this.sugerencia.estado === 'lista') }, { silent_error: true })
+        .then(function (respuesta) {
+          self.sugiriendo = false
+          self.sugerencia = (respuesta.data && respuesta.data.sugerencia) || null
+        })
+        .catch(function (falla) {
+          self.sugiriendo = false
+          self.error_de_la_sugerencia = self.mensaje_de(falla)
+          // Si ya se estaba generando otra (409), el refresco la trae cuando termine.
+          if (self.codigo_de(falla) === 'sugerencia_en_curso') {
+            self.recargar_panel()
+          }
+        })
+    },
+    /** Descarta la sugerencia lista (queda registrada como descartada y el cuadro desaparece). */
+    descartar_sugerencia() {
+      const self = this
+      if (!this.sugerencia || this.enviando) {
+        return
+      }
+      /** Sugerencia que se descarta (por si el refresco cambia `this.sugerencia` mientras viaja el pedido). */
+      const descartada = this.sugerencia
+      this.error_de_la_sugerencia = ''
+      api.post(this.url + '/sugerencia/' + descartada.id + '/descartar', {}, { silent_error: true })
+        .then(function () {
+          if (self.sugerencia && self.sugerencia.id === descartada.id) {
+            self.sugerencia = null
+          }
+        })
+        .catch(function (falla) {
+          self.error_de_la_sugerencia = self.mensaje_de(falla)
+          // 409 no vigente: ya no estaba lista; se vuelve a leer para mostrar el estado real.
+          self.recargar_panel()
+        })
+    },
+    /**
+     * Cancela o vuelve a programar un envío por WhatsApp Web.
+     *
+     * @param {Object} envio Objeto `Envio` de la tarjeta.
+     * @param {string} accion `cancelar` o `reprogramar`.
+     */
+    cambiar_envio(envio, accion) {
+      const self = this
+      if (this.envio_ocupado !== null) {
+        return
+      }
+      this.envio_ocupado = envio.id
+      this.error_de_envio_de_tarjeta = ''
+      api.post('/cuestionarios/' + this.cuestionario.id + '/envios-web/' + envio.id + '/' + accion, {}, { silent_error: true })
+        .then(function () {
+          self.envio_ocupado = null
+          self.recargar_panel()
+        })
+        .catch(function (falla) {
+          self.envio_ocupado = null
+          self.error_de_envio_de_tarjeta = self.mensaje_de(falla)
+          self.recargar_panel()
+        })
+    },
+  },
+}
+</script>
+
+<style scoped>
+/* Pie del panel: lo que está debajo de los mensajes (avisos, sugerencia y compositor). Si crece, se desplaza solo. */
+.conv-diag__pie {
+  flex: 0 0 auto;
+  max-height: 65vh;
+  max-height: 65dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-bg-primary, #fff);
+}
+.conv-diag__aviso,
+.conv-diag__error {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+}
+.conv-diag__aviso {
+  color: #0a6b3d;
+  background: #e6f4ea;
+}
+.conv-diag__error {
+  color: #b02a37;
+  background: #fdecea;
+}
+</style>
