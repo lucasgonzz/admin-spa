@@ -32,8 +32,20 @@
     />
 
     <base-modal v-model:show="detalle_abierto" title="Diagnóstico web" size="lg">
-      <detalle-del-diagnostico :cuestionario="elegido" @cerrar="detalle_abierto = false" />
+      <detalle-del-diagnostico
+        :cuestionario="elegido"
+        :conversacion_habilitada="conversacion_habilitada"
+        @cerrar="detalle_abierto = false"
+        @ver_conversacion="abrir_conversacion"
+      />
     </base-modal>
+
+    <!-- Conversación de WhatsApp: panel lateral encima del detalle (z-index 1060 > 1055), también desde ?conversacion=<id>. -->
+    <conversacion-del-diagnostico
+      v-if="conversacion_elegida"
+      :cuestionario="conversacion_elegida"
+      @cerrar="cerrar_conversacion"
+    />
   </div>
 </template>
 
@@ -45,6 +57,8 @@ import ResumenDeDiagnosticos from './ResumenDeDiagnosticos.vue'
 import FiltrosDeDiagnosticos from './FiltrosDeDiagnosticos.vue'
 import ListaDeDiagnosticos from './ListaDeDiagnosticos.vue'
 import DetalleDelDiagnostico from './DetalleDelDiagnostico.vue'
+import ConversacionDelDiagnostico from './conversacion/Index.vue'
+import { cuestionario_del_query } from '@/utils/conversacion_diagnostico'
 
 /**
  * Orquestador del módulo «Diagnósticos web» (misión diagnosticos-admin, 10/12/2026). Guarda el estado
@@ -54,7 +68,9 @@ import DetalleDelDiagnostico from './DetalleDelDiagnostico.vue'
  */
 export default {
   name: 'DiagnosticosIndex',
-  components: { ResumenDeDiagnosticos, FiltrosDeDiagnosticos, ListaDeDiagnosticos, DetalleDelDiagnostico, BaseModal },
+  components: {
+    ResumenDeDiagnosticos, FiltrosDeDiagnosticos, ListaDeDiagnosticos, DetalleDelDiagnostico, ConversacionDelDiagnostico, BaseModal,
+  },
   data() {
     return {
       /** Filtros vigentes. */
@@ -83,9 +99,22 @@ export default {
       detalle_abierto: false,
       /** Registro que muestra el detalle. */
       elegido: null,
+      /** El admin puede ver la conversación de WhatsApp (lo informa el listado; sin el campo, false y no hay botón). */
+      conversacion_habilitada: false,
+      /** Registro (al menos `{id}`) cuya conversación está abierta; null con el panel cerrado. */
+      conversacion_elegida: null,
+      /** Id pedido por `?conversacion=` que espera la primera respuesta del listado para saber si se puede abrir. */
+      conversacion_pendiente: null,
     }
   },
+  watch: {
+    /** Llegó otro `?conversacion=` con el módulo ya abierto (p. ej. al tocar una notificación): se abre esa conversación. */
+    '$route.query.conversacion'() {
+      this.leer_conversacion_del_query()
+    },
+  },
   mounted() {
+    this.leer_conversacion_del_query()
     this.cargar()
   },
   methods: {
@@ -111,8 +140,10 @@ export default {
           self.ultima_pagina = datos.ultima_pagina || 1
           self.total = datos.total || 0
           self.por_pagina = datos.por_pagina || 25
+          self.conversacion_habilitada = datos.conversacion_habilitada === true
           self.ya_respondio = true
           self.cargando = false
+          self.abrir_conversacion_pendiente()
         })
         .catch(function (falla) {
           if (numero !== self.numero_de_pedido) {
@@ -141,6 +172,59 @@ export default {
     ir_a_pagina(pagina) {
       this.pagina = pagina
       this.cargar()
+    },
+    /**
+     * Toma el id de `?conversacion=<id>` (link de la notificación de «respuesta sugerida»): si el listado ya dijo que se
+     * puede ver la conversación la abre y si no queda pendiente hasta que llegue la primera respuesta.
+     */
+    leer_conversacion_del_query() {
+      /** Id del query o null si no hay o no es un id. */
+      const id = cuestionario_del_query(this.$route ? this.$route.query : null)
+      if (id === null) {
+        return
+      }
+      this.conversacion_pendiente = id
+      if (this.ya_respondio) {
+        this.abrir_conversacion_pendiente()
+      }
+    },
+    /** Abre la conversación pendiente del query sólo si el admin tiene acceso; si no, el link se ignora y se limpia. */
+    abrir_conversacion_pendiente() {
+      if (this.conversacion_pendiente === null) {
+        return
+      }
+      /** Id pendiente, que se consume acá. */
+      const id = this.conversacion_pendiente
+      this.conversacion_pendiente = null
+      if (this.conversacion_habilitada) {
+        this.conversacion_elegida = { id: id }
+      } else {
+        this.limpiar_query_de_la_conversacion()
+      }
+    },
+    /**
+     * Abre la conversación de WhatsApp de un registro (botón del detalle). El detalle queda debajo.
+     *
+     * @param {Object} fila Registro del listado.
+     */
+    abrir_conversacion(fila) {
+      this.conversacion_elegida = fila
+    },
+    /** Cierra la conversación, saca `?conversacion=` de la dirección y recarga la lista (cambian las marcas). */
+    cerrar_conversacion() {
+      this.conversacion_elegida = null
+      this.limpiar_query_de_la_conversacion()
+      this.cargar()
+    },
+    /** Quita `conversacion` del query para que recargar la página no vuelva a abrir el panel. */
+    limpiar_query_de_la_conversacion() {
+      if (!this.$route || !this.$route.query || this.$route.query.conversacion === undefined) {
+        return
+      }
+      /** Query sin `conversacion`. */
+      const query = Object.assign({}, this.$route.query)
+      delete query.conversacion
+      this.$router.replace({ path: this.$route.path, query: query })
     },
     /**
      * Abre el detalle de un registro.
