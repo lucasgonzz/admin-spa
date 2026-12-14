@@ -107,7 +107,11 @@ export default {
       // Largo máximo de la descripción, para el maxlength y el contador.
       descripcion_maxima: DESCRIPCION_MAXIMA,
       // Campos editables: descripción precargada y cotización vacía (la carga el operador).
-      form: { descripcion: descripcion_inicial(this.cuota, this.venta), cotizacion: '' },
+      form: { descripcion: descripcion_inicial(
+        // La descripción fiscal usa el número histórico si la cuota viene de una venta; si es suelta, el suyo.
+        Object.assign({}, this.cuota, { numero: this.cuota.numero_historico || this.cuota.numero }),
+        this.venta
+      ), cotizacion: '' },
       // Los errores se muestran recién después del primer intento de confirmar.
       mostrar_errores: false,
     }
