@@ -15,7 +15,7 @@
  * clave no viene, la pantalla muestra un guion o un cero en vez de romperse.
  */
 
-import { partes_de_periodo, periodo_de } from './meses.js'
+import { hoy_iso, partes_de_periodo, periodo_de } from './meses.js'
 
 /**
  * Porcentaje de comisión por defecto (mismo valor que `Venta::COMISION_PORCENTAJE_DEFAULT`).
@@ -461,16 +461,55 @@ export function saldo_de_cuota(cuota) {
 }
 
 /**
+ * Día calendario (`YYYY-MM-DD`) del vencimiento de una cuota, leído como texto (sin `new Date`,
+ * que en Argentina corre el día por el huso horario: `2026-12-15T00:00:00Z` es el 15). Acepta la
+ * fecha sola o seguida de hora (`T` o espacio). Descarta las fechas incompletas (`2026-12`), las
+ * ilegibles y las imposibles (`2026-02-30`, mes 13).
+ *
+ * @param {Object} cuota
+ * @returns {string|null} `YYYY-MM-DD`, o null si no hay un vencimiento válido
+ */
+export function dia_de_vencimiento(cuota) {
+  const texto = String((cuota && cuota.vencimiento) || '')
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(texto)
+  if (!coincidencia) {
+    return null
+  }
+  const anio = Number(coincidencia[1])
+  const mes = Number(coincidencia[2])
+  const dia = Number(coincidencia[3])
+  /* Día 0 del mes siguiente = último día de este mes (en UTC, sin huso horario de por medio). */
+  const ultimo_dia = new Date(Date.UTC(anio, mes, 0)).getUTCDate()
+  if (mes < 1 || mes > 12 || dia < 1 || dia > ultimo_dia) {
+    return null
+  }
+  return coincidencia[1] + '-' + coincidencia[2] + '-' + coincidencia[3]
+}
+
+/**
  * Criterio único de los meses elegidos (lo usan la tabla y las tarjetas): la cuota es de alguno
- * de esos meses y, con `con_saldo`, todavía tiene saldo.
+ * de esos meses y, según los filtros, todavía tiene saldo (`con_saldo`) y/o está vencida
+ * (`solo_vencidas`: vencimiento válido y estrictamente anterior al día de corte; hoy no cuenta).
  *
  * @param {Object} cuota
  * @param {string[]} meses `YYYY-MM` elegidos
  * @param {boolean} con_saldo exigir saldo positivo en la cuota
+ * @param {boolean} [solo_vencidas=false] exigir vencimiento válido anterior al día de corte
+ * @param {string} [hoy] día de corte `YYYY-MM-DD`; quien recorre muchas cuotas lo captura una vez y lo pasa. Por defecto `hoy_iso()`
  * @returns {boolean}
  */
-export function cuota_en_meses(cuota, meses, con_saldo) {
-  return meses.indexOf(mes_de_cuota(cuota)) !== -1 && (!con_saldo || saldo_de_cuota(cuota) > 0)
+export function cuota_en_meses(cuota, meses, con_saldo, solo_vencidas, hoy) {
+  if (meses.indexOf(mes_de_cuota(cuota)) === -1) {
+    return false
+  }
+  if (con_saldo && !(saldo_de_cuota(cuota) > 0)) {
+    return false
+  }
+  if (solo_vencidas) {
+    const dia = dia_de_vencimiento(cuota)
+    return dia !== null && dia < (hoy || hoy_iso())
+  }
+  return true
 }
 
 /**
@@ -480,15 +519,18 @@ export function cuota_en_meses(cuota, meses, con_saldo) {
  * @param {Object} venta
  * @param {string[]} meses `YYYY-MM` elegidos
  * @param {boolean} con_saldo exigir saldo positivo en la cuota coincidente
+ * @param {boolean} [solo_vencidas=false] exigir cuota vencida
+ * @param {string} [hoy] día de corte `YYYY-MM-DD` (por defecto `hoy_iso()`, capturado una vez por venta)
  * @returns {boolean}
  */
-export function venta_en_meses(venta, meses, con_saldo) {
+export function venta_en_meses(venta, meses, con_saldo, solo_vencidas, hoy) {
   if (!meses.length) {
     return true
   }
+  const corte = solo_vencidas ? (hoy || hoy_iso()) : ''
   const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
   return cuotas.some(function (cuota) {
-    return cuota_en_meses(cuota, meses, con_saldo)
+    return cuota_en_meses(cuota, meses, con_saldo, solo_vencidas, corte)
   })
 }
 
@@ -557,9 +599,13 @@ export function repartir_comision_por_cuota(venta) {
  * @param {string[]} meses `YYYY-MM` elegidos
  * @param {boolean} con_saldo excluir las cuotas sin saldo
  * @param {boolean} es_dudoso el cliente o la venta son de dudoso cobro
+ * @param {boolean} [solo_vencidas=false] contar solo las cuotas vencidas
+ * @param {string} [hoy] día de corte `YYYY-MM-DD` (por defecto `hoy_iso()`, capturado una vez por venta)
  * @returns {{moneda: string, total: number, cobrado: number, pendiente: number, por_cobrar: number, en_espera: number, cuotas: number, cuotas_por_cobrar: number, cuotas_en_espera: number, con_comision: boolean, comision_moneda: string, a_pagar: number, por_liberar: number}}
  */
-export function cifras_de_venta_en_meses(venta, meses, con_saldo, es_dudoso) {
+export function cifras_de_venta_en_meses(venta, meses, con_saldo, es_dudoso, solo_vencidas, hoy) {
+  /* Día de corte capturado una sola vez para todas las cuotas de la venta. */
+  const corte = solo_vencidas ? (hoy || hoy_iso()) : ''
   const cuotas = venta && Array.isArray(venta.cuotas) ? venta.cuotas : []
   const comision = comision_de_venta(venta)
   const reparto = comision.vendedor_admin_id ? repartir_comision_por_cuota(venta) : []
@@ -579,7 +625,7 @@ export function cifras_de_venta_en_meses(venta, meses, con_saldo, es_dudoso) {
     por_liberar: 0,
   }
   cuotas.forEach(function (cuota, indice) {
-    if (!cuota_en_meses(cuota, meses, con_saldo)) {
+    if (!cuota_en_meses(cuota, meses, con_saldo, solo_vencidas, corte)) {
       return
     }
     const saldo = saldo_de_cuota(cuota)

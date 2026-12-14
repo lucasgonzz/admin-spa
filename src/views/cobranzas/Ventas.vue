@@ -23,7 +23,11 @@
         </div>
         <div class="form-check mb-1">
           <input id="ventas-solo-pendientes" v-model="solo_pendientes" class="form-check-input" type="checkbox" />
-          <label class="form-check-label small" for="ventas-solo-pendientes">Con saldo pendiente</label>
+          <label class="form-check-label small" for="ventas-solo-pendientes">Solo por cobrar</label>
+        </div>
+        <div v-if="hay_meses" class="form-check mb-1">
+          <input id="ventas-solo-vencidas" v-model="solo_vencidas" class="form-check-input" type="checkbox" />
+          <label class="form-check-label small" for="ventas-solo-vencidas">Solo vencidas</label>
         </div>
         <button type="button" class="btn btn-outline-primary btn-sm" :disabled="loading" title="Volver a cargar" @click="cargar">
           <span v-if="loading" class="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
@@ -280,6 +284,7 @@ import {
   etiqueta_corta,
   etiqueta_larga,
   formatear_fecha,
+  hoy_iso,
   lista_de_meses,
   mes_corriente,
   sumar_meses,
@@ -345,6 +350,8 @@ export default {
       filtro_producto: '',
       // Solo ventas a las que el cliente todavía les debe algo.
       solo_pendientes: false,
+      // Con meses elegidos: solo las cuotas vencidas (vencimiento válido anterior a hoy). Se apaga al volver a Todos.
+      solo_vencidas: false,
       // Filtro local por nombre del cliente.
       busqueda: '',
       // Meses de cuota elegidos (`YYYY-MM`). Vacío = Todos: no se filtra por mes.
@@ -361,7 +368,7 @@ export default {
      * @returns {boolean}
      */
     hay_filtros() {
-      return !!(this.filtro_producto || this.solo_pendientes || this.meses_seleccionados.length || String(this.busqueda || '').trim())
+      return !!(this.filtro_producto || this.solo_pendientes || this.solo_vencidas || this.meses_seleccionados.length || String(this.busqueda || '').trim())
     },
     /**
      * true si hay meses elegidos: las tarjetas suman cuotas en vez de ventas completas.
@@ -437,6 +444,8 @@ export default {
     clientes_visibles() {
       const self = this
       const termino = String(this.busqueda || '').trim().toLowerCase()
+      /* Día de corte de «Solo vencidas», capturado una vez por recorrido. */
+      const hoy = hoy_iso()
       const resultado = []
       this.clientes.forEach(function (cliente) {
         if (termino && nombre_de_cliente(cliente).toLowerCase().indexOf(termino) === -1) {
@@ -448,7 +457,7 @@ export default {
           }
           if (self.meses_seleccionados.length) {
             /* Con meses elegidos manda el saldo de la cuota coincidente, no el de la venta. */
-            return venta_en_meses(venta, self.meses_seleccionados, self.solo_pendientes)
+            return venta_en_meses(venta, self.meses_seleccionados, self.solo_pendientes, self.solo_vencidas, hoy)
           }
           if (self.solo_pendientes && resumen_de_venta(venta).pendiente <= 0) {
             return false
@@ -487,12 +496,14 @@ export default {
      */
     totales() {
       const self = this
+      /* Día de corte de «Solo vencidas», capturado una vez por recorrido. */
+      const hoy = hoy_iso()
       const acumulado = { total: {}, cobrado: {}, pendiente: {}, por_cobrar: {}, en_espera: {}, a_pagar: {}, por_liberar: {}, cuotas: 0, cuotas_por_cobrar: 0, cuotas_en_espera: 0 }
       this.clientes_visibles.forEach(function (cliente) {
         cliente.ventas_visibles.forEach(function (venta) {
           if (self.hay_meses) {
             /* Con meses las tarjetas suman solo las cuotas incluidas (mismo criterio que la tabla). */
-            const cifras = cifras_de_venta_en_meses(venta, self.meses_seleccionados, self.solo_pendientes, es_cobro_dudoso(cliente) || es_cobro_dudoso(venta))
+            const cifras = cifras_de_venta_en_meses(venta, self.meses_seleccionados, self.solo_pendientes, es_cobro_dudoso(cliente) || es_cobro_dudoso(venta), self.solo_vencidas, hoy)
             ;['total', 'cobrado', 'pendiente', 'por_cobrar', 'en_espera'].forEach(function (clave) {
               sumar_en_moneda(acumulado[clave], cifras.moneda, cifras[clave])
             })
@@ -571,6 +582,10 @@ export default {
         this.meses_seleccionados = this.meses_seleccionados.filter(function (elegido) {
           return elegido !== mes
         })
+        /* Sin meses elegidos (Todos) «Solo vencidas» no aplica: se apaga. */
+        if (!this.meses_seleccionados.length) {
+          this.solo_vencidas = false
+        }
       }
     },
     /**
@@ -578,6 +593,7 @@ export default {
      */
     limpiar_meses() {
       this.meses_seleccionados = []
+      this.solo_vencidas = false
     },
     /**
      * Deja el botón del mes corriente a la vista dentro de la tira. Mueve solo el scroll
