@@ -46,7 +46,7 @@ let siguiente_id = 0
  * y «Retomar» tras un error. Toda la mecánica (partes, sha256, retomar) vive en `utils/subida_de_video_editado.js`.
  *
  * Props: `video` (fila de `GET meta-videos`) y `lease_token` (la reserva que dejó «Reservar»).
- * Eventos: `listo` (el editado quedó `editado`; lleva la respuesta de completar), `cerrar` y `lease_vencido` (423).
+ * Eventos: `listo` (el editado quedó `editado`; lleva la respuesta de completar), `cerrar` y `lease_vencido` (423; lleva un callback al que el padre le pasa cómo salió la renovación).
  */
 export default {
   name: 'SubidaDelEditado',
@@ -107,6 +107,26 @@ export default {
     },
 
     /**
+     * Muestra qué pasó con la renovación de la reserva que intentó el padre.
+     *
+     * @param {'renovada'|'nueva'|'perdida'|'sin_conexion'} resultado
+     * @returns {void}
+     */
+    al_resolver_la_renovacion(resultado) {
+      if (resultado === 'renovada') {
+        this.error = 'La reserva venció pero se renovó: las partes que ya llegaron siguen ahí.'
+      } else if (resultado === 'nueva') {
+        this.error = 'La reserva se había liberado y se tomó de nuevo: hay que subir el archivo desde el principio.'
+        this.hechas = 0
+        this.total = 0
+      } else if (resultado === 'sin_conexion') {
+        this.error = 'No se pudo renovar la reserva por falta de conexión. Probá de nuevo en un rato.'
+      } else {
+        this.error = 'La reserva venció y otra persona tomó el video. Ya no se puede subir desde acá.'
+      }
+    },
+
+    /**
      * Sube (o retoma) el editado. Un 423 `lease_invalido` avisa al padre para que pida reservar de nuevo.
      *
      * @returns {void}
@@ -120,6 +140,7 @@ export default {
       subir_video_editado({
         id: this.video.id,
         lease_token: this.lease_token,
+        mime_del_crudo: this.video.mime,
         archivo: this.archivo,
         al_avanzar: (hechas, total) => {
           this.hechas = hechas
@@ -133,8 +154,11 @@ export default {
         .catch((error) => {
           const datos = error && error.response ? error.response.data || {} : {}
           if (datos.code === 'lease_invalido') {
-            this.error = 'La reserva venció o es de otra persona. Reservá el video de nuevo y subí otra vez.'
-            this.$emit('lease_vencido')
+            // El padre intenta renovar la reserva con el mismo token; el resultado vuelve por el callback.
+            this.error = 'La reserva venció. Intentando renovarla…'
+            this.$emit('lease_vencido', (resultado) => {
+              this.al_resolver_la_renovacion(resultado)
+            })
           } else {
             this.error = resolve_error_message(error)
           }

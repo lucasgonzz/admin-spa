@@ -44,7 +44,8 @@
                 <div class="d-flex flex-wrap justify-content-end gap-1">
                   <button v-if="!video.crudo_borrado" type="button" class="btn btn-outline-secondary btn-sm" :disabled="ocupado_id === video.id" @click="$emit('descargar', video)">Descargar crudo</button>
                   <button v-if="puede_reservar(video)" type="button" class="btn btn-outline-primary btn-sm" :disabled="ocupado_id === video.id" @click="$emit('reservar', video)">Reservar</button>
-                  <button v-if="video.estado === 'editando'" type="button" class="btn btn-primary btn-sm" :disabled="ocupado_id === video.id" @click="$emit('subir', video)">Subir editado</button>
+                  <button v-if="puede_subir_editado(video, leases)" type="button" class="btn btn-primary btn-sm" :disabled="ocupado_id === video.id" @click="$emit('subir', video)">Subir editado</button>
+                  <span v-else-if="video.estado === 'editando'" class="small text-muted align-self-center">Reservado por {{ video.worker_id || 'otra persona' }}</span>
                   <button v-if="puede_rechazar(video)" type="button" class="btn btn-outline-danger btn-sm" :disabled="ocupado_id === video.id" @click="abrir_rechazo(video)">Rechazar</button>
                 </div>
               </td>
@@ -67,17 +68,21 @@
 </template>
 
 <script>
+import { puede_subir_editado } from '@/utils/lease_de_video'
+
 /**
  * Tabla de «Videos a editar» (misión meta-campanas-agente, E4): una fila por video con cliente, archivo, etapa, guion, estado y
  * fechas, y las acciones de Lucas. No llama a la API: avisa con eventos y el padre (`views/VideosAEditar.vue`) hace los pedidos.
  *
- * Props: `videos` (filas de `GET meta-videos`) y `ocupado_id` (id con una acción en curso, para bloquear sus botones).
+ * Props: `videos` (filas de `GET meta-videos`), `leases` (tokens de reserva de esta pantalla por id: sin el token de un video no
+ * se ofrece «Subir editado», se muestra quién lo tiene reservado) y `ocupado_id` (id con una acción en curso, para bloquear sus botones).
  * Eventos: `descargar`, `reservar`, `subir` (con la fila) y `rechazar` (`{ video, nota }`).
  */
 export default {
   name: 'ListaDeVideos',
   props: {
     videos: { type: Array, default: () => [] },
+    leases: { type: Object, default: () => ({}) },
     ocupado_id: { type: Number, default: null },
   },
   emits: ['descargar', 'reservar', 'subir', 'rechazar'],
@@ -90,6 +95,8 @@ export default {
     }
   },
   methods: {
+    puede_subir_editado,
+
     /**
      * Si el video se puede reservar: está en cola, o está editando con el lease vencido (otra persona lo puede tomar).
      *
@@ -140,7 +147,7 @@ export default {
      * @returns {string}
      */
     etiqueta_de_estado(estado) {
-      const etiquetas = { en_cola: 'En cola', editando: 'Editando', editado: 'Editado', rechazado: 'Rechazado' }
+      const etiquetas = { en_cola: 'En cola', editando: 'Editando', editado: 'Editado', rechazado: 'Rechazado', abandonado: 'Abandonado' }
       return etiquetas[estado] || estado
     },
 

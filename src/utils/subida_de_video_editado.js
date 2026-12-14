@@ -20,6 +20,26 @@ export const INTENTOS_POR_PARTE = 3
 /** Estados HTTP que no se reintentan: repetir el pedido no los arregla. */
 const ESTADOS_SIN_REINTENTO = [404, 409, 413, 422, 423]
 
+/** Tipos de video que acepta el servidor para el editado, y la extensión con la que se reconoce cada uno. */
+const MIMES_POR_EXTENSION = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }
+
+/**
+ * El mime del archivo elegido para mandarlo en «iniciar»: el que informa el navegador si es uno admitido; si no, el que
+ * corresponde a su extensión; si tampoco, null (el servidor usa entonces el del crudo).
+ *
+ * @param {File} archivo
+ * @returns {string|null} `video/mp4`, `video/quicktime`, `video/webm` o null.
+ */
+export function mime_del_archivo(archivo) {
+  const informado = archivo && archivo.type ? String(archivo.type).toLowerCase() : ''
+  if (Object.values(MIMES_POR_EXTENSION).indexOf(informado) !== -1) {
+    return informado
+  }
+  const nombre = archivo && archivo.name ? String(archivo.name).toLowerCase() : ''
+  const extension = nombre.indexOf('.') === -1 ? '' : nombre.split('.').pop()
+  return MIMES_POR_EXTENSION[extension] || null
+}
+
 /**
  * Parte un archivo de `bytes` bytes en partes de `parte_bytes` (la última, lo que sobre).
  *
@@ -126,9 +146,10 @@ function subir_las_partes(id, lease_token, archivo, faltantes, posicion, espera_
  * Sube el editado de un video reservado: inicia (o retoma), manda las partes que faltan y completa.
  *
  * @param {{ id: (number|string), lease_token: string, archivo: File, al_avanzar: function(number, number): void,
- *           duracion_segundos?: number, espera_ms?: number }} datos
+ *           duracion_segundos?: number, espera_ms?: number, mime_del_crudo?: string }} datos
  *        `al_avanzar(hechas, total)` cuenta también las partes que el servidor ya tenía. `espera_ms` (por defecto 1000) es la
- *        espera base entre reintentos de una parte.
+ *        espera base entre reintentos de una parte. `mime_del_crudo` es el `mime` de la fila: el del archivo elegido se manda
+ *        en «iniciar» sólo si es otro.
  * @returns {Promise<{ estado: string, sha256: string }>} El video queda `editado`. Rechaza con el error de axios (`response.status`
  *          y `response.data.code`, por ejemplo `lease_invalido`); para retomar se vuelve a llamar con los mismos datos.
  */
@@ -138,8 +159,15 @@ export function subir_video_editado(datos) {
   const base = '/meta-videos/' + datos.id + '/editado'
   let recibidas = []
   let total = 0
+  // El editado se guarda y se sirve con su propio tipo de video (puede no ser el del crudo).
+  const cuerpo_iniciar = { lease_token: lease_token, bytes: datos.archivo.size }
+  // Se manda cuando difiere del crudo (el servidor usa el del crudo si no llega nada); sin dato del crudo se supone mp4.
+  const mime = mime_del_archivo(datos.archivo)
+  if (mime && mime !== (datos.mime_del_crudo || 'video/mp4')) {
+    cuerpo_iniciar.mime = mime
+  }
   return api
-    .post(base + '/iniciar', { lease_token: lease_token, bytes: datos.archivo.size }, { silent_error: true })
+    .post(base + '/iniciar', cuerpo_iniciar, { silent_error: true })
     .then(function (res) {
       const partes = partir_en_partes(datos.archivo.size, res.data.parte_bytes)
       recibidas = res.data.partes_recibidas || []

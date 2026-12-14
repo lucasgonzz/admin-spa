@@ -24,6 +24,7 @@
 
     <lista-de-videos
       :videos="videos"
+      :leases="leases"
       :ocupado_id="ocupado_id"
       @descargar="descargar_crudo"
       @reservar="reservar"
@@ -37,12 +38,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import ListaDeVideos from '@/components/meta-videos/ListaDeVideos.vue'
 import SubidaDelEditado from '@/components/meta-videos/SubidaDelEditado.vue'
-
-/** Prefijo de localStorage donde se guarda la reserva (lease) de cada video, para retomar tras recargar la página. */
-const CLAVE_LEASE = 'meta_videos_lease_'
-
-/** Nombre con el que esta pantalla se identifica al reservar (el lease es por worker). */
-const WORKER_ID = 'admin-spa'
+import { CLAVE_LEASE, WORKER_ID, renovar_lease } from '@/utils/lease_de_video'
 
 /**
  * «Videos a editar» (misión meta-campanas-agente, E4): la cola de edición de los crudos de video que suben los comercios.
@@ -146,6 +142,10 @@ export default {
           this.cargar()
         })
         .catch((error) => {
+          // Si otro tomó el video, el token guardado ya no sirve y no debe seguir habilitando «Subir editado».
+          if (error && error.response && guardado) {
+            window.localStorage.removeItem(CLAVE_LEASE + video.id)
+          }
           this.error = this.mensaje_de(error)
           this.cargar()
         })
@@ -198,16 +198,32 @@ export default {
     },
 
     /**
-     * El lease venció (423 al subir): se descarta el token guardado para que «Reservar» pida uno nuevo.
+     * El lease venció (423 al subir): primero se intenta renovar la reserva con el MISMO token (el servidor la conserva, con sus
+     * partes, mientras nadie más haya tomado el video). El token se borra de localStorage sólo si la renovación falla porque
+     * otro lo tomó; en ese caso se cierra el formulario y se recarga la lista.
      *
+     * @param {function(string): void} [avisar] Callback del formulario de subida: recibe cómo salió la renovación.
      * @returns {void}
      */
-    al_vencer_el_lease() {
-      if (this.subiendo_video) {
-        window.localStorage.removeItem(CLAVE_LEASE + this.subiendo_video.id)
+    al_vencer_el_lease(avisar) {
+      const video = this.subiendo_video
+      if (!video) {
+        return
       }
-      this.subiendo_video = null
-      this.cargar()
+      renovar_lease(video.id).then((resultado) => {
+        if (typeof avisar === 'function') {
+          avisar(resultado)
+        }
+        if (resultado === 'renovada' || resultado === 'nueva') {
+          // El token quedó (o cambió) en localStorage: se vuelve a leer para que el formulario siga abierto y se pueda retomar.
+          this.leases = Object.assign({}, this.leases, { [video.id]: window.localStorage.getItem(CLAVE_LEASE + video.id) })
+          this.aviso = resultado === 'renovada' ? 'Reserva renovada: tocá «Retomar» para seguir con las partes que faltan.' : 'La reserva se había liberado: se tomó de nuevo.'
+        } else if (resultado === 'perdida') {
+          this.subiendo_video = null
+          this.error = 'Otra persona tomó el video mientras tanto: ya no se puede subir desde acá.'
+          this.cargar()
+        }
+      })
     },
 
     /**
