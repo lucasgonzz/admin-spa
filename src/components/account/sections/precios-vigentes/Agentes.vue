@@ -2,10 +2,10 @@
   <div class="precios-agentes">
     <h3 class="h6 mb-2">Agentes de IA (un solo paquete, mensualidad fija en pesos)</h3>
     <p class="text-muted small mb-2">
-      Agentes es un solo producto: incluye siempre el agente de WhatsApp. Lo que cambia es el paquete. Cada paquete
-      tiene una mensualidad fija en pesos y un saldo mensual en dólares para tokens, búsquedas e imágenes. La
-      mensualidad se carga a mano: no se recalcula con la cotización ni con la ganancia, que quedan sólo como
-      referencia.
+      Según el negocio se ofrece el Agente personal, el Agente de WhatsApp o ambos; esa implementación se contrata
+      aparte y es independiente del saldo mensual. Lo que cambia es el paquete: cada uno tiene una mensualidad fija
+      en pesos y un saldo mensual en dólares para tokens, búsquedas e imágenes. La mensualidad se carga a mano: la
+      cotización y la ganancia son sólo referencias y no recalculan las mensualidades cargadas.
     </p>
 
     <!-- Textos que lee Martín y la landing: qué incluye y para qué sirven los tokens. -->
