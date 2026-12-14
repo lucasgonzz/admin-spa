@@ -693,7 +693,7 @@
               <span v-if="pago.importado" class="badge text-bg-light text-muted border">Importado</span>
               <!-- Origen legible: el pago que registró el agente de soporte lo revisa una persona. -->
               <span v-if="pago.origen === 'agente'" class="badge text-bg-info" title="Lo registró el agente de soporte a partir de un comprobante del cliente">Registrado por el agente</span>
-              <span v-else-if="pago.origen === 'admin'" class="badge text-bg-light text-muted border">Registrado a mano</span>
+              <span v-else-if="pago.origen === 'admin' && !pago.importado" class="badge text-bg-light text-muted border">Registrado a mano</span>
               <!-- Comprobante privado: se baja con el token como blob, nunca hay una URL pública en el DOM. -->
               <template v-if="pago.tiene_comprobante">
                 <button
@@ -1687,10 +1687,11 @@ export default {
      * Baja el comprobante de un pago autenticado (blob) y entrega su dirección local al callback.
      * La dirección se libera sola: la que usa una pestaña a los 60 s, la de una descarga al instante.
      * @param {Object} pago fila de `periodo.pagos`
-     * @param {Function} usar recibe (url_local, blob)
+     * @param {Function} usar recibe (blob)
+     * @param {Function} [fallo] se llama si la descarga falla o el tab se cerró antes de terminar
      * @returns {void}
      */
-    con_comprobante(pago, usar) {
+    con_comprobante(pago, usar, fallo) {
       const self = this
       if (!this.record || !this.record.id || !pago || self.comprobante_en_curso) {
         return
@@ -1701,12 +1702,18 @@ export default {
           self.comprobante_en_curso = null
           // El tab se cerró mientras bajaba: no se crea nada que después no se pueda liberar.
           if (self._desmontado) {
+            if (fallo) {
+              fallo()
+            }
             return
           }
           usar(blob)
         })
         .catch(function () {
           self.comprobante_en_curso = null
+          if (fallo) {
+            fallo()
+          }
           self.avisar('No se pudo abrir el comprobante.', 'danger')
         })
     },
@@ -1764,6 +1771,11 @@ export default {
           ventana.location = url
         } else {
           self.avisar('El navegador bloqueó la pestaña del comprobante.', 'warning')
+        }
+      }, function () {
+        // Sin comprobante que mostrar, la pestaña en blanco de este intento se cierra.
+        if (ventana) {
+          ventana.close()
         }
       })
       // Si no arrancó la descarga (otra en curso, sin cliente), la pestaña vacía no sirve.
