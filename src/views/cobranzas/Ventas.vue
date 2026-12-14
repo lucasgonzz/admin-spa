@@ -350,7 +350,7 @@ export default {
       filtro_producto: '',
       // Solo ventas a las que el cliente todavía les debe algo.
       solo_pendientes: false,
-      // Con meses elegidos: solo las cuotas vencidas (vencimiento válido anterior a hoy). Se apaga al volver a Todos.
+      // Con meses elegidos: solo las cuotas vencidas (vencimiento válido hasta hoy inclusive). Se apaga al volver a Todos.
       solo_vencidas: false,
       // Filtro local por nombre del cliente.
       busqueda: '',

@@ -504,7 +504,7 @@ test('CA8 por_liberar se reparte según lo no liberado; parcial, ceros sin NaN, 
 
 // ───────────── Filtros «Solo vencidas» y «Solo por cobrar» (misión cobranzas-ventas-filtros-cuotas) ─────────────
 // «Solo por cobrar» es el estado preexistente `solo_pendientes` (filtro de saldo); «Solo vencidas» es el estado nuevo
-// `solo_vencidas` (filtro de fecha: vencimiento calendario válido y estrictamente anterior a hoy). Son independientes y
+// `solo_vencidas` (filtro de fecha: vencimiento calendario válido, de ayer o anterior y hasta hoy inclusive). Son independientes y
 // acumulables sobre la misma cuota. Hoy es 15/12/2026 (reloj fijo de arriba).
 
 /** Instancia con los clientes, los dos filtros pedidos y los meses elegidos. */
@@ -525,9 +525,9 @@ function ids_por_vencimiento(vencimientos, meses, filtros) {
   return vencimientos.filter((_, i) => pasan.indexOf(ventas[i].id) !== -1)
 }
 
-test('F1 frontera: con «Solo vencidas» entra ayer, no entra hoy ni una fecha futura', () => {
+test('F1 frontera: con «Solo vencidas» entran ayer y hoy, no entran mañana ni una fecha futura', () => {
   const pasan = ids_por_vencimiento(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-20'], ['2026-12'], { vencidas: true })
-  assert.deepEqual(pasan, ['2026-12-14'])
+  assert.deepEqual(pasan, ['2026-12-14', '2026-12-15'])
 })
 
 test('F1 frontera: con «Solo vencidas» apagada una cuota del 20/12 sigue apareciendo el 15/12', () => {
@@ -536,14 +536,14 @@ test('F1 frontera: con «Solo vencidas» apagada una cuota del 20/12 sigue apare
 })
 
 test('F1 frontera: el vencimiento ISO de la API se toma por día calendario, sin pasarlo a hora local', () => {
-  // 2026-12-15T00:00:00Z es las 21:00 del 14/12 en Buenos Aires, pero el día calendario es el 15: hoy, no vencida.
+  // 2026-12-15T00:00:00Z es las 21:00 del 14/12 en Buenos Aires, pero el día calendario es el 15: hoy, que cuenta como vencida.
   const pasan = ids_por_vencimiento(['2026-12-14T00:00:00Z', '2026-12-15T00:00:00Z', '2026-12-16T00:00:00Z'], ['2026-12'], { vencidas: true })
-  assert.deepEqual(pasan, ['2026-12-14T00:00:00Z'])
+  assert.deepEqual(pasan, ['2026-12-14T00:00:00Z', '2026-12-15T00:00:00Z'])
 })
 
 test('F2 varios meses: «Solo vencidas» recorta cada mes elegido por separado y no mira los meses no elegidos', () => {
   const pasan = ids_por_vencimiento(['2026-10-10', '2026-11-30', '2026-12-14', '2026-12-15', '2026-12-31', '2027-01-10', '2026-09-01'], ['2026-10', '2026-11', '2026-12'], { vencidas: true })
-  assert.deepEqual(pasan, ['2026-10-10', '2026-11-30', '2026-12-14'])
+  assert.deepEqual(pasan, ['2026-10-10', '2026-11-30', '2026-12-14', '2026-12-15'])
 })
 
 test('F2 un mes futuro elegido con «Solo vencidas» queda sin ventas; al apagarla vuelven', () => {
@@ -623,6 +623,20 @@ test('F5 tarjetas: con las dos casillas suman exactamente las cuotas que habilit
   assert.deepEqual(sin_ceros(ambas.totales.cobrado), { USD: 40 })
   assert.deepEqual(sin_ceros(ambas.totales.pendiente), { USD: 60, ARS: 1000 })
   assert.equal(ambas.cantidad_ventas_visibles, 2)
+})
+
+test('F4 la cuota de hoy con saldo cuenta en tabla y tarjetas con las dos casillas; la pagada de hoy y la futura con saldo no', () => {
+  // Hoy 15/12: la venta A tiene la cuota de hoy con saldo (100, cobrado 30); B la tiene pagada completa; C solo una futura con saldo.
+  const a = venta([cuota('2026-12-15', 100, 30)])
+  const b = venta([cuota('2026-12-15', 100, 100)])
+  const c = venta([cuota('2026-12-16', 100, 0)])
+  const vm = vista_con_filtros([cliente(1, 'Uno', [a, b, c])], ['2026-12'], { vencidas: true, por_cobrar: true })
+  assert.deepEqual(ids(vm), [a.id])
+  assert.equal(vm.cantidad_ventas_visibles, 1)
+  assert.equal(vm.totales.cuotas, 1)
+  assert.deepEqual(sin_ceros(vm.totales.total), { USD: 100 })
+  assert.deepEqual(sin_ceros(vm.totales.cobrado), { USD: 30 })
+  assert.deepEqual(sin_ceros(vm.totales.pendiente), { USD: 70 })
 })
 
 test('F5 tarjetas: una venta es visible si y solo si aporta al menos una cuota, con cualquier combinación de casillas', () => {
