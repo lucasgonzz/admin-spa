@@ -8,6 +8,8 @@
         :con_sesion="con_sesion"
         :vistos="vistos_totales"
         :total="videos_totales"
+        :segundos_vistos="segundos_vistos_totales"
+        :segundos_totales="segundos_totales"
         :curso="curso_destacado"
         :siguiente="video_destacado"
         :hay_avance="hay_avance"
@@ -121,6 +123,7 @@ export default {
           segundos: c.videos.reduce(function (suma, v) {
             return suma + (Number(v.duracion) || 0)
           }, 0),
+          segundos_vistos: this.segundos_vistos_de(c.videos),
           empezado: empezado,
           situacion: situacion,
         })
@@ -150,6 +153,24 @@ export default {
     videos_totales() {
       return this.cursos_con_avance.reduce(function (suma, c) {
         return suma + c.total
+      }, 0)
+    },
+    /**
+     * Segundos vistos en todo el centro (se suman segundos; recién el resumen los pasa a minutos).
+     * @returns {number}
+     */
+    segundos_vistos_totales() {
+      return this.cursos_con_avance.reduce(function (suma, c) {
+        return suma + c.segundos_vistos
+      }, 0)
+    },
+    /**
+     * Segundos que duran todos los videos del centro.
+     * @returns {number}
+     */
+    segundos_totales() {
+      return this.cursos_con_avance.reduce(function (suma, c) {
+        return suma + c.segundos
       }, 0)
     },
     /**
@@ -222,6 +243,25 @@ export default {
      */
     es_empezado(v) {
       return this.con_sesion && fraccion(v) > 0.01
+    },
+    /**
+     * Segundos vistos de una lista de videos: uno terminado (criterio de `terminado()`) suma su duración entera y uno
+     * a medias, la fracción de `fraccion()` sobre SU duración. Sin sesión no hay avance: 0.
+     * @param {Array<Object>} videos Videos del curso.
+     * @returns {number}
+     */
+    segundos_vistos_de(videos) {
+      if (!this.con_sesion) {
+        return 0
+      }
+      /** Segundos acumulados. */
+      let suma = 0
+      videos.forEach((v) => {
+        /** Duración del video en segundos. */
+        const duracion = Number(v.duracion) || 0
+        suma += this.es_terminado(v) ? duracion : duracion * fraccion(v)
+      })
+      return suma
     },
     /**
      * Mide el ancho de la grilla y elige cuántas tarjetas por fila entran.
