@@ -56,7 +56,7 @@
     <div v-else class="tokens-cuerpo">
       <!-- Las tres cifras del período, para todos los clientes juntos. -->
       <div class="row g-3 mb-4">
-        <div class="col-12" :class="serper ? 'col-md-3' : 'col-md-4'">
+        <div class="col-12" :class="clase_cifra_base">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Costo estimado</p>
@@ -68,7 +68,7 @@
           </div>
         </div>
 
-        <div class="col-6" :class="serper ? 'col-md-3' : 'col-md-4'">
+        <div class="col-6" :class="clase_cifra_base">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Tokens</p>
@@ -78,7 +78,7 @@
           </div>
         </div>
 
-        <div class="col-6" :class="serper ? 'col-md-3' : 'col-md-4'">
+        <div class="col-6" :class="clase_cifra_base">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Llamadas</p>
@@ -90,12 +90,25 @@
 
         <!-- Búsquedas en internet (Serper), misión serper-cobro-por-negocio. Sólo si admin-api manda `serper`;
              con uno viejo la fila de cifras queda como estaba. El "Costo estimado" de la izquierda NO la incluye. -->
-        <div v-if="serper" class="col-12 col-md-3">
+        <div v-if="serper" class="col-12" :class="imagenes ? 'col-md-6' : 'col-md-3'">
           <div class="card h-100 border-0 tokens-cifra">
             <div class="card-body">
               <p class="tokens-cifra__rotulo mb-1">Búsquedas en internet</p>
               <p class="tokens-cifra__valor mb-0">{{ usd_serper_visible(serper.costo_usd) }}</p>
               <p class="tokens-cifra__pie mb-0">{{ numero(serper.consultas) }} consultas</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Imágenes de OpenAI (misión saldo-mensual-agentes). Sólo si admin-api manda `imagenes`; su costo
+             real sale del mismo saldo mensual y tampoco está en el "Costo estimado" de la izquierda. -->
+        <div v-if="imagenes" class="col-12" :class="serper ? 'col-md-6' : 'col-md-3'">
+          <div class="card h-100 border-0 tokens-cifra">
+            <div class="card-body">
+              <p class="tokens-cifra__rotulo mb-1">Imágenes</p>
+              <p class="tokens-cifra__valor mb-0">{{ usd_serper_visible(imagenes.costo_usd) }}</p>
+              <p class="tokens-cifra__pie mb-0">{{ numero(imagenes.cantidad) }} imágenes generadas</p>
+              <p v-if="imagenes_tokens_texto" class="tokens-cifra__pie mb-0">{{ imagenes_tokens_texto }}</p>
             </div>
           </div>
         </div>
@@ -300,6 +313,36 @@
         </div>
       </div>
 
+      <!-- Imágenes generadas por negocio (misión saldo-mensual-agentes). Sólo si llega `imagenes`. -->
+      <div v-if="imagenes" class="card border-0 tokens-panel mb-4">
+        <div class="card-body">
+          <p class="tokens-panel__titulo mb-3">Imágenes por negocio</p>
+
+          <p v-if="imagenes.por_cliente.length === 0" class="text-muted small fst-italic mb-0">
+            Ningún negocio generó imágenes en este período.
+          </p>
+
+          <div v-else class="table-responsive">
+            <table class="table table-sm align-middle mb-0 tokens-tabla">
+              <thead>
+                <tr>
+                  <th>Negocio</th>
+                  <th class="text-end">Imágenes</th>
+                  <th class="text-end">Costo</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="fila in imagenes.por_cliente" :key="fila.client_id">
+                  <td>{{ fila.nombre || 'Cliente #' + fila.client_id }}</td>
+                  <td class="text-end">{{ numero(fila.cantidad) }}</td>
+                  <td class="text-end">{{ usd_serper_visible(fila.costo_usd) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <!-- ============================================================ -->
       <!-- Los dos paneles de proveedores-ia-deepseek (22/9/2026): en   -->
       <!-- qué modelo se va la plata de toda la plataforma, y cuántos   -->
@@ -442,6 +485,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor } from '@/utils/ia'
 import { usd_serper_visible } from '@/components/client/tokens/serper_del_mes'
+import { imagenes_del_resumen, texto_tokens_imagenes, tokens_reales_imagenes } from '@/components/client/tokens/imagenes_del_mes'
 import { nombre_de_proceso, resumen_de_embeddings } from '@/components/client/tokens/procesos_ia'
 
 /**
@@ -513,6 +557,12 @@ export default {
        * por_cliente }. null = admin-api anterior, que no la manda: no se muestra ni la cifra ni la tabla.
        */
       serper: null,
+      /*
+       * Imágenes de OpenAI del período: { cantidad, costo_usd, por_cliente }. null = admin-api anterior, que no la
+       * manda: no se muestra ni la cifra ni la tabla.
+       */
+      imagenes: null,
+      imagenes_tokens_texto: '',
       atajos: [
         { dias: 7, label: '7 días' },
         { dias: 30, label: '30 días' },
@@ -521,6 +571,14 @@ export default {
     }
   },
   computed: {
+    /**
+     * Ancho de las tres cifras de siempre: más angostas cuando hay exactamente una cifra extra (Serper o imágenes)
+     * en la misma fila; con las dos extras, ellas bajan a una segunda fila.
+     * @returns {string}
+     */
+    clase_cifra_base() {
+      return !!this.serper !== !!this.imagenes ? 'col-md-3' : 'col-md-4'
+    },
     /**
      * Filas de «Búsquedas en internet por negocio», tal como las manda admin-api (ya ordenadas por costo).
      * Lista vacía si `serper` no vino o no trae `por_cliente`.
@@ -746,6 +804,9 @@ export default {
             : null
           // Serper: sólo un objeto cuenta; cualquier otra cosa (ausente, null) oculta cifra y tabla.
           self.serper = cuerpo.serper && typeof cuerpo.serper === 'object' ? cuerpo.serper : null
+          // Imágenes: igual criterio que Serper; sin el bloque (admin-api viejo) no se muestra nada.
+          self.imagenes = imagenes_del_resumen(cuerpo)
+          self.imagenes_tokens_texto = texto_tokens_imagenes(tokens_reales_imagenes(cuerpo))
           self.loading = false
           self.cargado_alguna_vez = true
         })

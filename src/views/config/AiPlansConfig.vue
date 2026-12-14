@@ -5,11 +5,11 @@
       <div>
         <h2 class="h4 mb-1">Paquetes de IA para el chat</h2>
         <p class="text-muted small mb-0">
-          Los planes de suscripción de IA ($100 / $200 / $400, tentativos). Cada paquete define los
-          topes de gasto y de tokens por mes y de interacciones por día que se le envían al sistema
-          del cliente cuando se le asigna. Un tope vacío significa <strong>sin límite</strong>: el
-          cliente nunca corta. La excepción son las búsquedas por código de barras: vacío es el defecto
-          de 30 por día. Un cliente con una versión anterior ignora el tope de gasto y sigue con el de
+          Cada paquete tiene un precio mensual fijo en pesos ($) y un saldo mensual en dólares (US$)
+          para el uso de IA. Los topes de tokens por mes y de interacciones por día se le envían al
+          sistema del cliente cuando se le asigna el paquete. Un tope vacío significa
+          <strong>sin límite</strong>, salvo las búsquedas por código de barras: vacío es el defecto de
+          30 por día. Un cliente con una versión anterior ignora el tope de gasto y sigue con el de
           tokens.
         </p>
       </div>
@@ -53,6 +53,26 @@
                 class="form-control"
                 placeholder="Ej: Básico, Intermedio, Pro"
               />
+            </div>
+
+            <!-- Mensualidad fija en pesos (misión saldo-mensual-agentes): opcional; si está, manda sobre el precio en USD. -->
+            <div class="col-md-6">
+              <label class="form-label small mb-1 fw-semibold" for="ai-plan-precio-ars">Mensualidad fija (ARS)</label>
+              <div class="input-group">
+                <span class="input-group-text">$</span>
+                <input
+                  id="ai-plan-precio-ars"
+                  v-model="form.precio_ars"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="form-control"
+                  placeholder="Sin mensualidad fija"
+                />
+              </div>
+              <div class="form-text">
+                Si la cargás, se cobra este importe y no se usa el dólar. Si la dejás vacía, se cobra el precio en USD a la cotización de Cobranzas.
+              </div>
             </div>
 
             <!-- Precio mensual en dólares. -->
@@ -185,8 +205,8 @@
       <!-- Lista de paquetes.                                            -->
       <!-- ============================================================ -->
       <div v-else class="card">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+        <div class="ai-plans-wrap">
+          <table class="table table-hover align-middle mb-0 ai-plans-table">
             <thead>
               <!-- Los <wbr> dejan cortar el encabezado después de la barra: con la columna del tope de
                    gasto, a 820px la tabla se pasaba 31px y «Dar de baja» quedaba tapado por el scroll. -->
@@ -203,18 +223,18 @@
             </thead>
             <tbody>
               <tr v-for="paquete in paquetes_ordenados" :key="paquete.id" :class="{ 'text-muted': !paquete.activo }">
-                <td class="fw-semibold">{{ paquete.nombre }}</td>
-                <td class="text-end">{{ precio_visible(paquete.precio_usd) }}</td>
-                <td class="text-end">{{ tope_gasto_visible(paquete.tope_gasto_usd_mensual) }}</td>
-                <td class="text-end">{{ tope_visible(paquete.tope_tokens_mensual) }}</td>
-                <td class="text-end">{{ tope_visible(paquete.tope_interacciones_diarias) }}</td>
-                <td class="text-end">{{ tope_busquedas_visible(paquete.tope_busquedas_web_diarias) }}</td>
-                <td class="text-center">
+                <td class="fw-semibold" data-label="Nombre">{{ paquete.nombre }}</td>
+                <td class="text-end ai-plans-importe" data-label="Precio">{{ precio_del_paquete_visible(paquete) }}</td>
+                <td class="text-end ai-plans-importe" data-label="Tope gasto/mes">{{ tope_gasto_visible(paquete.tope_gasto_usd_mensual) }}</td>
+                <td class="text-end" data-label="Tope tokens/mes">{{ tope_visible(paquete.tope_tokens_mensual) }}</td>
+                <td class="text-end" data-label="Tope interacciones/día">{{ tope_visible(paquete.tope_interacciones_diarias) }}</td>
+                <td class="text-end" data-label="Búsquedas código de barras/día">{{ tope_busquedas_visible(paquete.tope_busquedas_web_diarias) }}</td>
+                <td class="text-center" data-label="Estado">
                   <span class="badge" :class="paquete.activo ? 'bg-success' : 'bg-secondary'">
                     {{ paquete.activo ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
-                <td class="text-end">
+                <td class="text-end ai-plans-acciones" data-label="Acciones">
                   <div class="btn-group btn-group-sm" role="group">
                     <button type="button" class="btn btn-outline-secondary" @click="abrir_edicion(paquete)">
                       Editar
@@ -300,6 +320,9 @@
       </div>
     </div>
 
+    <p class="text-muted small mt-4 mb-0">
+      Los paquetes de imágenes de abajo son para los planes que todavía usan el esquema anterior.
+    </p>
     <AiImagePlansConfig />
   </div>
 </template>
@@ -308,6 +331,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import AiImagePlansConfig from './AiImagePlansConfig.vue'
 import { costo_por_consulta_valido } from '@/components/client/tokens/serper_del_mes'
+import { precio_del_paquete_visible } from '@/components/client/tokens/imagenes_del_mes'
 
 /**
  * Configuración de paquetes de IA (planes de suscripción) del admin.
@@ -382,6 +406,7 @@ export default {
       /** Campos del formulario de alta/edición. Los topes van como texto: '' = sin tope. */
       form: {
         nombre: '',
+        precio_ars: '',
         precio_usd: '',
         tope_gasto_usd_mensual: '',
         tope_tokens_mensual: '',
@@ -547,6 +572,7 @@ export default {
       this.editando_id = null
       this.form = {
         nombre: '',
+        precio_ars: '',
         precio_usd: '',
         tope_gasto_usd_mensual: '',
         tope_tokens_mensual: '',
@@ -567,6 +593,7 @@ export default {
       this.editando_id = paquete.id
       this.form = {
         nombre: paquete.nombre || '',
+        precio_ars: paquete.precio_ars === null || paquete.precio_ars === undefined ? '' : String(paquete.precio_ars),
         precio_usd: paquete.precio_usd === null || paquete.precio_usd === undefined ? '' : String(paquete.precio_usd),
         tope_gasto_usd_mensual: this.tope_a_input(paquete.tope_gasto_usd_mensual),
         tope_tokens_mensual: this.tope_a_input(paquete.tope_tokens_mensual),
@@ -628,6 +655,7 @@ export default {
 
       const payload = {
         nombre: String(this.form.nombre).trim(),
+        precio_ars: this.form.precio_ars === '' || this.form.precio_ars === null ? null : Number(this.form.precio_ars),
         precio_usd: this.form.precio_usd === '' || this.form.precio_usd === null ? 0 : Number(this.form.precio_usd),
         tope_gasto_usd_mensual: this.tope_a_payload(this.form.tope_gasto_usd_mensual),
         tope_tokens_mensual: this.tope_a_payload(this.form.tope_tokens_mensual),
@@ -671,6 +699,7 @@ export default {
       this.cambiando_estado_id = paquete.id
       const payload = {
         nombre: paquete.nombre,
+        precio_ars: paquete.precio_ars === null || paquete.precio_ars === undefined ? null : Number(paquete.precio_ars),
         precio_usd: paquete.precio_usd === null || paquete.precio_usd === undefined ? 0 : Number(paquete.precio_usd),
         tope_gasto_usd_mensual: this.tope_a_payload(this.tope_a_input(paquete.tope_gasto_usd_mensual)),
         tope_tokens_mensual: this.tope_a_payload(this.tope_a_input(paquete.tope_tokens_mensual)),
@@ -697,6 +726,15 @@ export default {
             detail: { message: resolve_error_message(error), variant: 'danger' },
           }))
         })
+    },
+
+    /**
+     * Precio de un paquete para la tabla: «$ 25.000» con mensualidad fija en pesos, «US$ x» si no.
+     * @param {Object} paquete
+     * @returns {string}
+     */
+    precio_del_paquete_visible(paquete) {
+      return precio_del_paquete_visible(paquete)
     },
 
     /**
@@ -749,3 +787,50 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.ai-plans-wrap {
+  overflow-x: auto;
+}
+.ai-plans-importe {
+  white-space: nowrap;
+}
+
+/* Teléfono: cada fila pasa a lista apilada, con el nombre de cada dato a la izquierda, sin scroll horizontal. */
+@media (max-width: 767.98px) {
+  .ai-plans-wrap {
+    overflow-x: visible;
+  }
+  .ai-plans-table thead {
+    display: none;
+  }
+  .ai-plans-table tbody tr {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+  .ai-plans-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    border: 0;
+    text-align: right !important;
+  }
+  .ai-plans-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: left;
+    color: var(--bs-secondary-color);
+  }
+  .ai-plans-table tbody td.ai-plans-acciones {
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+  }
+  .ai-plans-table tbody td.ai-plans-acciones::before {
+    display: none;
+  }
+}
+</style>

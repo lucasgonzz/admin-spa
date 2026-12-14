@@ -4,9 +4,9 @@
  * La fuente única de precios vive en admin-api (`admin_settings.precios_vigentes`) y el contrato JSON
  * es el de §2.6 del plan. Este archivo NO calcula precios: sólo hace lo que el contrato permite a las
  * puntas (la mitad de la implementación y el abono con descuento, con redondeo a 2 decimales), y desde el
- * ajuste «oferta simple» (21/11/2026) una VISTA PREVIA de la mensualidad de cada paquete de Agentes y de
- * los tres juntos, con la misma fórmula que la API y redondeo a pesos enteros. Lo que vale es lo que
- * devuelve la API al guardar: la vista previa sólo sirve mientras se edita. Valida
+ * ajuste «oferta simple» (21/11/2026) una VISTA PREVIA de los tres juntos, con la misma fórmula que la API y
+ * redondeo a pesos enteros. Desde saldo-mensual-agentes (14/12/2026) la mensualidad de cada paquete de Agentes
+ * es un monto fijo editable (no se calcula con la cotización). Lo que vale es lo que devuelve la API al guardar. Valida
  * lo que el operador tipea antes de guardar (el backend igual responde 422) y da formato de lectura.
  *
  * Misión embudo-prueba-y-reunion-lucas (03/12/2026): la implementación tiene un monto fijo «para arrancar»
@@ -196,20 +196,21 @@ export function calculate_three_together_price(list_price, percentage) {
 }
 
 /**
- * Vista previa de la mensualidad de cada paquete de Agentes con lo que se está editando.
+ * Mensualidad de cada paquete de Agentes tal como se está editando.
+ *
+ * Desde la misión saldo-mensual-agentes (14/12/2026) la mensualidad es un monto fijo en pesos que se carga a mano
+ * por paquete: NO se recalcula con la cotización ni con la ganancia (esos dos quedan como referencia).
  *
  * @param {Object} agentes Bloque `agentes` del contrato.
  * @returns {Array<{clave: string, mensualidad: (number|null)}>} Un elemento por paquete; la mensualidad es
- *   null si falta la cotización, el porcentaje de ganancia o los tokens (no se inventa un número).
+ *   null si el campo está vacío o no es un número (no se inventa un valor).
  */
 export function preview_agent_packages(agentes) {
   const bloque = agentes || {}
-  const cotizacion = (bloque.cotizacion_usd || {}).valor
   return (bloque.paquetes || []).map(function (paquete) {
-    const incompleto = is_missing_number(cotizacion) || is_missing_number(bloque.ganancia_porcentaje) || is_missing_number(paquete.tokens_usd)
     return {
       clave: paquete.clave,
-      mensualidad: incompleto ? null : calculate_package_fee(bloque.ganancia_porcentaje, paquete.tokens_usd, cotizacion),
+      mensualidad: is_missing_number(paquete.mensualidad) ? null : paquete.mensualidad,
     }
   })
 }
@@ -563,8 +564,8 @@ export function validate_precios(precios) {
     }
   }
 
-  /* Agentes (oferta simple): un solo producto con tres paquetes de tokens. La mensualidad es calculada
-     (sólo lectura), así que no se valida acá. */
+  /* Agentes: un solo producto con tres paquetes. La mensualidad en pesos es fija y editable (no se calcula con
+     la cotización); `tokens_usd` es el saldo mensual en dólares. */
   const agentes = precios.agentes || {}
   const cotizacion = agentes.cotizacion_usd || {}
   check_text('agentes.incluye', agentes.incluye, MAX_TEXTO_LARGO)
@@ -582,6 +583,8 @@ export function validate_precios(precios) {
     check_text('agentes.paquetes.' + paquete.clave + '.nombre', paquete.nombre, MAX_TEXTO_NOMBRE)
     /* Tokens > 0 con hasta 4 decimales: 0,0001 es el mínimo. */
     check('agentes.paquetes.' + paquete.clave + '.tokens_usd', paquete.tokens_usd, 0.0001, MAX_MONTO, 4)
+    /* Mensualidad fija en pesos: mayor a cero, con hasta 2 decimales (0,01 es el mínimo). */
+    check('agentes.paquetes.' + paquete.clave + '.mensualidad', paquete.mensualidad, 0.01, MAX_MONTO, 2)
   })
 
   const implementaciones = precios.implementaciones || {}
@@ -653,6 +656,7 @@ export function list_field_error_keys(precios) {
   ;((precios.agentes || {}).paquetes || []).forEach(function (paquete) {
     rutas.push('agentes.paquetes.' + paquete.clave + '.nombre')
     rutas.push('agentes.paquetes.' + paquete.clave + '.tokens_usd')
+    rutas.push('agentes.paquetes.' + paquete.clave + '.mensualidad')
   })
   ;((precios.implementaciones || {}).items || []).forEach(function (item) {
     rutas.push('implementaciones.items.' + item.clave + '.precio')
