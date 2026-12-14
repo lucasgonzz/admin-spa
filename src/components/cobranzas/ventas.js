@@ -489,12 +489,12 @@ export function dia_de_vencimiento(cuota) {
 /**
  * Criterio único de los meses elegidos (lo usan la tabla y las tarjetas): la cuota es de alguno
  * de esos meses y, según los filtros, todavía tiene saldo (`con_saldo`) y/o está vencida
- * (`solo_vencidas`: vencimiento válido y estrictamente anterior al día de corte; hoy no cuenta).
+ * (`solo_vencidas`: vencimiento válido hasta el día de corte inclusive; hoy cuenta como vencida).
  *
  * @param {Object} cuota
  * @param {string[]} meses `YYYY-MM` elegidos
  * @param {boolean} con_saldo exigir saldo positivo en la cuota
- * @param {boolean} [solo_vencidas=false] exigir vencimiento válido anterior al día de corte
+ * @param {boolean} [solo_vencidas=false] exigir vencimiento válido hasta el día de corte inclusive
  * @param {string} [hoy] día de corte `YYYY-MM-DD`; quien recorre muchas cuotas lo captura una vez y lo pasa. Por defecto `hoy_iso()`
  * @returns {boolean}
  */
@@ -507,7 +507,7 @@ export function cuota_en_meses(cuota, meses, con_saldo, solo_vencidas, hoy) {
   }
   if (solo_vencidas) {
     const dia = dia_de_vencimiento(cuota)
-    return dia !== null && dia < (hoy || hoy_iso())
+    return dia !== null && dia <= (hoy || hoy_iso())
   }
   return true
 }
