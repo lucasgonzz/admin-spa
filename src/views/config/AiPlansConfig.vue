@@ -5,11 +5,11 @@
       <div>
         <h2 class="h4 mb-1">Paquetes de IA para el chat</h2>
         <p class="text-muted small mb-0">
-          Los planes de suscripción de IA ($100 / $200 / $400, tentativos). Cada paquete define los
-          topes de gasto y de tokens por mes y de interacciones por día que se le envían al sistema
-          del cliente cuando se le asigna. Un tope vacío significa <strong>sin límite</strong>: el
-          cliente nunca corta. La excepción son las búsquedas por código de barras: vacío es el defecto
-          de 30 por día. Un cliente con una versión anterior ignora el tope de gasto y sigue con el de
+          Cada paquete tiene un precio mensual fijo en pesos ($) y un saldo mensual en dólares (US$)
+          para el uso de IA. Los topes de tokens por mes y de interacciones por día se le envían al
+          sistema del cliente cuando se le asigna el paquete. Un tope vacío significa
+          <strong>sin límite</strong>, salvo las búsquedas por código de barras: vacío es el defecto de
+          30 por día. Un cliente con una versión anterior ignora el tope de gasto y sigue con el de
           tokens.
         </p>
       </div>
@@ -205,8 +205,8 @@
       <!-- Lista de paquetes.                                            -->
       <!-- ============================================================ -->
       <div v-else class="card">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+        <div class="ai-plans-wrap">
+          <table class="table table-hover align-middle mb-0 ai-plans-table">
             <thead>
               <!-- Los <wbr> dejan cortar el encabezado después de la barra: con la columna del tope de
                    gasto, a 820px la tabla se pasaba 31px y «Dar de baja» quedaba tapado por el scroll. -->
@@ -223,18 +223,18 @@
             </thead>
             <tbody>
               <tr v-for="paquete in paquetes_ordenados" :key="paquete.id" :class="{ 'text-muted': !paquete.activo }">
-                <td class="fw-semibold">{{ paquete.nombre }}</td>
-                <td class="text-end">{{ precio_del_paquete_visible(paquete) }}</td>
-                <td class="text-end">{{ tope_gasto_visible(paquete.tope_gasto_usd_mensual) }}</td>
-                <td class="text-end">{{ tope_visible(paquete.tope_tokens_mensual) }}</td>
-                <td class="text-end">{{ tope_visible(paquete.tope_interacciones_diarias) }}</td>
-                <td class="text-end">{{ tope_busquedas_visible(paquete.tope_busquedas_web_diarias) }}</td>
-                <td class="text-center">
+                <td class="fw-semibold" data-label="Nombre">{{ paquete.nombre }}</td>
+                <td class="text-end ai-plans-importe" data-label="Precio">{{ precio_del_paquete_visible(paquete) }}</td>
+                <td class="text-end ai-plans-importe" data-label="Tope gasto/mes">{{ tope_gasto_visible(paquete.tope_gasto_usd_mensual) }}</td>
+                <td class="text-end" data-label="Tope tokens/mes">{{ tope_visible(paquete.tope_tokens_mensual) }}</td>
+                <td class="text-end" data-label="Tope interacciones/día">{{ tope_visible(paquete.tope_interacciones_diarias) }}</td>
+                <td class="text-end" data-label="Búsquedas código de barras/día">{{ tope_busquedas_visible(paquete.tope_busquedas_web_diarias) }}</td>
+                <td class="text-center" data-label="Estado">
                   <span class="badge" :class="paquete.activo ? 'bg-success' : 'bg-secondary'">
                     {{ paquete.activo ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
-                <td class="text-end">
+                <td class="text-end ai-plans-acciones" data-label="Acciones">
                   <div class="btn-group btn-group-sm" role="group">
                     <button type="button" class="btn btn-outline-secondary" @click="abrir_edicion(paquete)">
                       Editar
@@ -320,6 +320,9 @@
       </div>
     </div>
 
+    <p class="text-muted small mt-4 mb-0">
+      Los paquetes de imágenes de abajo son para los planes que todavía usan el esquema anterior.
+    </p>
     <AiImagePlansConfig />
   </div>
 </template>
@@ -784,3 +787,50 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.ai-plans-wrap {
+  overflow-x: auto;
+}
+.ai-plans-importe {
+  white-space: nowrap;
+}
+
+/* Teléfono: cada fila pasa a lista apilada, con el nombre de cada dato a la izquierda, sin scroll horizontal. */
+@media (max-width: 767.98px) {
+  .ai-plans-wrap {
+    overflow-x: visible;
+  }
+  .ai-plans-table thead {
+    display: none;
+  }
+  .ai-plans-table tbody tr {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+  .ai-plans-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    border: 0;
+    text-align: right !important;
+  }
+  .ai-plans-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: left;
+    color: var(--bs-secondary-color);
+  }
+  .ai-plans-table tbody td.ai-plans-acciones {
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+  }
+  .ai-plans-table tbody td.ai-plans-acciones::before {
+    display: none;
+  }
+}
+</style>
