@@ -46,6 +46,20 @@
         <input v-model="form.observacion" type="text" class="form-control" placeholder="Opcional" />
       </div>
 
+      <!-- Comprobante opcional (captura de la transferencia o PDF, hasta 8 MB). Queda guardado en
+           privado: sólo se ve desde el admin con sesión iniciada. -->
+      <div class="col-12">
+        <label class="form-label small mb-1 fw-semibold">Comprobante</label>
+        <input
+          type="file"
+          class="form-control"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          @change="elegir_comprobante"
+        />
+        <div v-if="comprobante_error" class="form-text small text-danger">{{ comprobante_error }}</div>
+        <div v-else class="form-text small">Opcional. Imagen (JPG, PNG, WEBP) o PDF.</div>
+      </div>
+
       <!-- La casilla decide si el mes queda `pagado` o `parcial`. Arranca marcada porque el
            caso normal es que paguen el mes entero; cuando el monto queda corto se avisa cuánto
            falta y se sugiere desmarcarla, pero no se desmarca sola: puede ser un descuento
@@ -89,8 +103,43 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import { etiqueta_larga, formatear_fecha, hoy_iso, mes_corriente, partes_de_periodo } from './meses'
-import { format_plata } from './plata'
+import { etiqueta_larga, formatear_fecha, hoy_iso, mes_corriente, partes_de_periodo } from '@/components/cobranzas/meses'
+import { format_plata } from '@/components/cobranzas/plata'
+import { error_de_archivo } from '@/components/cobranzas/comprobante'
+
+/**
+ * Formulario inicial a partir de las props del modal. Vive afuera del componente para poder
+ * usarse desde `data()` (donde todavía no existen los métodos) y desde el watch de `show`.
+ *
+ * @param {{periodo: string, monto_esperado: number|string|null}} props
+ * @returns {Object}
+ */
+function formulario_inicial(props) {
+  const esperado =
+    props.monto_esperado !== null && props.monto_esperado !== undefined && props.monto_esperado !== ''
+      ? Number(props.monto_esperado)
+      : null
+  return {
+    periodo: props.periodo || mes_corriente(),
+    monto: esperado !== null && esperado > 0 ? esperado : '',
+    fecha_pago: hoy_iso(),
+    medio: 'Transferencia',
+    observacion: '',
+    cerrar_periodo: true,
+  }
+}
+
+/**
+ * Toast global del admin; no hace nada fuera del navegador (así el script se puede probar en Node).
+ *
+ * @param {string} message
+ * @param {string} variant
+ */
+function avisar_toast(message, variant) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('admin-spa-toast', { detail: { message, variant } }))
+  }
+}
 
 /**
  * Modal "Registrar pago" de la mensualidad (misión modulo-cobranzas, 18/9/2026).
@@ -127,7 +176,11 @@ export default {
       /** Medios de pago que se ofrecen; el backend los guarda como texto libre de hasta 40. */
       medios: ['Transferencia', 'Mercado Pago', 'Efectivo', 'Otro'],
       /** Formulario del pago; se rearma cada vez que el modal se abre (ver watch `show`). */
-      form: this.form_vacio(),
+      form: formulario_inicial(this),
+      /** Captura o PDF del comprobante, opcional; null si no se eligió ninguno. */
+      comprobante: null,
+      /** Motivo por el que el archivo elegido no sirve, o ''. */
+      comprobante_error: '',
     }
   },
   computed: {
@@ -192,6 +245,8 @@ export default {
     show(visible) {
       if (visible) {
         this.form = this.form_vacio()
+        this.comprobante = null
+        this.comprobante_error = ''
       }
     },
   },
@@ -202,18 +257,47 @@ export default {
      * @returns {Object}
      */
     form_vacio() {
-      const esperado =
-        this.monto_esperado !== null && this.monto_esperado !== undefined && this.monto_esperado !== ''
-          ? Number(this.monto_esperado)
-          : null
-      return {
-        periodo: this.periodo || mes_corriente(),
-        monto: esperado !== null && esperado > 0 ? esperado : '',
-        fecha_pago: hoy_iso(),
-        medio: 'Transferencia',
-        observacion: '',
-        cerrar_periodo: true,
+      return formulario_inicial(this)
+    },
+    /**
+     * Guarda el archivo elegido en el input (captura o PDF del comprobante). Si no pasa la
+     * validación liviana se descarta y se limpia el input; el backend valida de nuevo por contenido.
+     * @param {Event} evento change del input type=file
+     */
+    elegir_comprobante(evento) {
+      const input = evento && evento.target
+      const archivo = input && input.files && input.files[0] ? input.files[0] : null
+      this.comprobante_error = error_de_archivo(archivo)
+      this.comprobante = this.comprobante_error ? null : archivo
+      if (this.comprobante_error && input) {
+        input.value = ''
       }
+    },
+    /**
+     * Cuerpo del POST. Sin comprobante es el mismo JSON de siempre; con comprobante es multipart
+     * (los nulos no se mandan: en FormData un null viajaría como el texto "null").
+     * @returns {Object|FormData}
+     */
+    cuerpo_del_pago() {
+      const campos = {
+        periodo: this.form.periodo,
+        monto: this.form.monto === '' || this.form.monto === null ? null : Number(this.form.monto),
+        fecha_pago: this.form.fecha_pago || null,
+        medio: this.form.medio || null,
+        observacion: this.form.observacion || null,
+        cerrar_periodo: !!this.form.cerrar_periodo,
+      }
+      if (!this.comprobante) {
+        return campos
+      }
+      const cuerpo = new FormData()
+      Object.keys(campos).forEach(function (clave) {
+        if (campos[clave] !== null) {
+          cuerpo.append(clave, typeof campos[clave] === 'boolean' ? (campos[clave] ? '1' : '0') : campos[clave])
+        }
+      })
+      cuerpo.append('comprobante', this.comprobante)
+      return cuerpo
     },
     /**
      * Propaga el cierre pedido por el BaseModal (Escape, backdrop, X).
@@ -248,15 +332,14 @@ export default {
         return
       }
       self.guardando = true
+      const cuerpo = this.cuerpo_del_pago()
+      const config = { silent_error: true }
+      if (typeof FormData !== 'undefined' && cuerpo instanceof FormData) {
+        // El cliente axios fija application/json por defecto: con archivo hay que pedir multipart.
+        config.headers = { 'Content-Type': 'multipart/form-data' }
+      }
       api
-        .post('/client/' + this.cliente.id + '/mensualidad/pagos', {
-          periodo: self.form.periodo,
-          monto: self.form.monto === '' || self.form.monto === null ? null : Number(self.form.monto),
-          fecha_pago: self.form.fecha_pago || null,
-          medio: self.form.medio || null,
-          observacion: self.form.observacion || null,
-          cerrar_periodo: !!self.form.cerrar_periodo,
-        }, { silent_error: true })
+        .post('/client/' + this.cliente.id + '/mensualidad/pagos', cuerpo, config)
         .then(function (res) {
           const periodo = (res.data && res.data.periodo) || null
           self.guardando = false
@@ -280,18 +363,14 @@ export default {
             mensaje += ' El vencimiento no se adelantó: ' + vencimiento.motivo
             variante = 'warning'
           }
-          window.dispatchEvent(new CustomEvent('admin-spa-toast', {
-            detail: { message: mensaje, variant: variante },
-          }))
+          avisar_toast(mensaje, variante)
           self.$emit('saved', periodo)
           self.$emit('update:show', false)
           self.$emit('close')
         })
         .catch(function (error) {
           self.guardando = false
-          window.dispatchEvent(new CustomEvent('admin-spa-toast', {
-            detail: { message: resolve_error_message(error), variant: 'danger' },
-          }))
+          avisar_toast(resolve_error_message(error), 'danger')
         })
     },
   },

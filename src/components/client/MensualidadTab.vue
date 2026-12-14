@@ -691,6 +691,32 @@
               <span v-if="pago.medio" class="text-muted">{{ pago.medio }}</span>
               <span v-if="pago.observacion" class="text-muted">{{ pago.observacion }}</span>
               <span v-if="pago.importado" class="badge text-bg-light text-muted border">Importado</span>
+              <!-- Origen legible: el pago que registró el agente de soporte lo revisa una persona. -->
+              <span v-if="pago.origen === 'agente'" class="badge text-bg-info" title="Lo registró el agente de soporte a partir de un comprobante del cliente">Registrado por el agente</span>
+              <span v-else-if="pago.origen === 'admin' && !pago.importado" class="badge text-bg-light text-muted border">Registrado a mano</span>
+              <!-- Comprobante privado: se baja con el token como blob, nunca hay una URL pública en el DOM. -->
+              <template v-if="pago.tiene_comprobante">
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary btn-sm py-0"
+                  title="Ver el comprobante"
+                  :disabled="comprobante_en_curso === pago.id"
+                  @click="ver_comprobante_pago(pago)"
+                >
+                  <span v-if="comprobante_en_curso === pago.id" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                  <i v-else class="bi bi-paperclip"></i>
+                  Comprobante
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary btn-sm py-0"
+                  title="Descargar el comprobante"
+                  :disabled="comprobante_en_curso === pago.id"
+                  @click="descargar_comprobante_pago(pago)"
+                >
+                  <i class="bi bi-download"></i>
+                </button>
+              </template>
               <button
                 type="button"
                 class="btn btn-outline-danger btn-sm py-0 ms-auto"
@@ -925,6 +951,7 @@
 <script>
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
+import { pedir_comprobante } from '@/components/cobranzas/comprobante'
 import { desglose_paquete, desglose_tabla_ficha, formatear_cotizacion, monto_esperado_para_pago, texto_precio_fila_paquete, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
 import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
@@ -1035,6 +1062,8 @@ export default {
       emitiendo_factura: false,
       // true mientras se consulta el padrón de ARCA (botón "Obtener datos").
       obteniendo_datos_afip: false,
+      // id del pago cuyo comprobante se está bajando (null = ninguno); evita doble click.
+      comprobante_en_curso: null,
       // id de la factura cuyo PDF se está abriendo (null = ninguna); por fila, no global,
       // para no deshabilitar el botón de "Ver PDF" de las demás filas del historial.
       viendo_pdf_invoice_id: null,
@@ -1289,6 +1318,10 @@ export default {
     this.cargar_facturas()
     this.cargar_actualizaciones()
     this.cargar_periodos()
+  },
+  beforeUnmount() {
+    // Direcciones locales (blob) de comprobantes que quedaron sin liberar.
+    this.liberar_comprobantes()
   },
   methods: {
     etiqueta_larga,
@@ -1649,6 +1682,124 @@ export default {
      */
     alternar_pagos(periodo) {
       this.periodo_expandido = this.periodo_expandido === periodo.periodo ? null : periodo.periodo
+    },
+    /**
+     * Baja el comprobante de un pago autenticado (blob) y entrega su dirección local al callback.
+     * La dirección se libera sola: la que usa una pestaña a los 60 s, la de una descarga al instante.
+     * @param {Object} pago fila de `periodo.pagos`
+     * @param {Function} usar recibe (blob)
+     * @param {Function} [fallo] se llama si la descarga falla o el tab se cerró antes de terminar
+     * @returns {void}
+     */
+    con_comprobante(pago, usar, fallo) {
+      const self = this
+      if (!this.record || !this.record.id || !pago || self.comprobante_en_curso) {
+        return
+      }
+      self.comprobante_en_curso = pago.id
+      pedir_comprobante(api, self.record.id, pago.id)
+        .then(function (blob) {
+          self.comprobante_en_curso = null
+          // El tab se cerró mientras bajaba: no se crea nada que después no se pueda liberar.
+          if (self._desmontado) {
+            if (fallo) {
+              fallo()
+            }
+            return
+          }
+          usar(blob)
+        })
+        .catch(function () {
+          self.comprobante_en_curso = null
+          if (fallo) {
+            fallo()
+          }
+          self.avisar('No se pudo abrir el comprobante.', 'danger')
+        })
+    },
+    /**
+     * Guarda una dirección local para liberarla (y su temporizador) al desmontar.
+     * @param {Blob} blob
+     * @param {number} [espera_ms] si se pasa, se libera sola pasado ese tiempo
+     * @returns {string} dirección local del blob
+     */
+    crear_url_comprobante(blob, espera_ms) {
+      const self = this
+      const url = URL.createObjectURL(blob)
+      self._urls_comprobante = self._urls_comprobante || []
+      self._urls_comprobante.push(url)
+      if (espera_ms) {
+        self._timers_comprobante = self._timers_comprobante || []
+        self._timers_comprobante.push(setTimeout(function () {
+          self.liberar_url_comprobante(url)
+        }, espera_ms))
+      }
+      return url
+    },
+    /**
+     * Libera una dirección local puntual.
+     * @param {string} url
+     */
+    liberar_url_comprobante(url) {
+      URL.revokeObjectURL(url)
+      this._urls_comprobante = (this._urls_comprobante || []).filter(function (u) { return u !== url })
+    },
+    /**
+     * Libera todas las direcciones locales y cancela los temporizadores pendientes.
+     */
+    liberar_comprobantes() {
+      this._desmontado = true
+      ;(this._timers_comprobante || []).forEach(clearTimeout)
+      ;(this._urls_comprobante || []).forEach(function (u) { URL.revokeObjectURL(u) })
+      this._timers_comprobante = []
+      this._urls_comprobante = []
+    },
+    /**
+     * Abre el comprobante de un pago (manual o del agente) en una pestaña nueva.
+     * @param {Object} pago
+     */
+    ver_comprobante_pago(pago) {
+      const self = this
+      // La pestaña se abre ya, dentro del click, para que el navegador no la bloquee como popup.
+      const ventana = window.open('', '_blank')
+      if (ventana) {
+        ventana.opener = null
+      }
+      self.con_comprobante(pago, function (blob) {
+        const url = self.crear_url_comprobante(blob, 60000)
+        if (ventana) {
+          ventana.location = url
+        } else {
+          self.avisar('El navegador bloqueó la pestaña del comprobante.', 'warning')
+        }
+      }, function () {
+        // Sin comprobante que mostrar, la pestaña en blanco de este intento se cierra.
+        if (ventana) {
+          ventana.close()
+        }
+      })
+      // Si no arrancó la descarga (otra en curso, sin cliente), la pestaña vacía no sirve.
+      if (ventana && self.comprobante_en_curso !== pago.id) {
+        ventana.close()
+      }
+    },
+    /**
+     * Descarga el comprobante de un pago con un nombre legible.
+     * @param {Object} pago
+     */
+    descargar_comprobante_pago(pago) {
+      const self = this
+      self.con_comprobante(pago, function (blob) {
+        const extension = blob.type === 'application/pdf' ? 'pdf' : (blob.type.split('/')[1] || 'bin')
+        const url = self.crear_url_comprobante(blob)
+        const enlace = document.createElement('a')
+        enlace.href = url
+        enlace.download = 'comprobante-pago-' + pago.id + '.' + extension
+        document.body.appendChild(enlace)
+        enlace.click()
+        document.body.removeChild(enlace)
+        self.liberar_url_comprobante(url)
+      })
     },
     /**
      * Elimina un pago de un mes (DELETE .../pagos/{pagoId}); el backend recalcula el estado.
