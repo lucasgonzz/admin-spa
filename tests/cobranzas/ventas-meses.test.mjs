@@ -501,3 +501,233 @@ test('CA8 por_liberar se reparte según lo no liberado; parcial, ceros sin NaN, 
   assert.deepEqual(sin_ceros(t.a_pagar), { USD: 10 })
   assert.deepEqual(sin_ceros(t.por_liberar), {})
 })
+
+// ───────────── Filtros «Solo vencidas» y «Solo por cobrar» (misión cobranzas-ventas-filtros-cuotas) ─────────────
+// «Solo por cobrar» es el estado preexistente `solo_pendientes` (filtro de saldo); «Solo vencidas» es el estado nuevo
+// `solo_vencidas` (filtro de fecha: vencimiento calendario válido y estrictamente anterior a hoy). Son independientes y
+// acumulables sobre la misma cuota. Hoy es 15/12/2026 (reloj fijo de arriba).
+
+/** Instancia con los clientes, los dos filtros pedidos y los meses elegidos. */
+function vista_con_filtros(clientes, meses, filtros) {
+  const vm = crear_vista(clientes)
+  const f = filtros || {}
+  vm.solo_pendientes = !!f.por_cobrar
+  vm.solo_vencidas = !!f.vencidas
+  meses.forEach((mes) => alternar(vm, mes))
+  return vm
+}
+
+/** Una venta de una sola cuota con ese vencimiento, impaga, y su id: sirve para ver qué fechas pasan el filtro. */
+function ids_por_vencimiento(vencimientos, meses, filtros) {
+  const ventas = vencimientos.map((v) => venta([cuota(v, 100, 0)]))
+  const vm = vista_con_filtros([cliente(1, 'Uno', ventas)], meses, filtros)
+  const pasan = ids(vm)
+  return vencimientos.filter((_, i) => pasan.indexOf(ventas[i].id) !== -1)
+}
+
+test('F1 frontera: con «Solo vencidas» entra ayer, no entra hoy ni una fecha futura', () => {
+  const pasan = ids_por_vencimiento(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-20'], ['2026-12'], { vencidas: true })
+  assert.deepEqual(pasan, ['2026-12-14'])
+})
+
+test('F1 frontera: con «Solo vencidas» apagada una cuota del 20/12 sigue apareciendo el 15/12', () => {
+  const pasan = ids_por_vencimiento(['2026-12-14', '2026-12-15', '2026-12-20'], ['2026-12'], { vencidas: false })
+  assert.deepEqual(pasan, ['2026-12-14', '2026-12-15', '2026-12-20'])
+})
+
+test('F1 frontera: el vencimiento ISO de la API se toma por día calendario, sin pasarlo a hora local', () => {
+  // 2026-12-15T00:00:00Z es las 21:00 del 14/12 en Buenos Aires, pero el día calendario es el 15: hoy, no vencida.
+  const pasan = ids_por_vencimiento(['2026-12-14T00:00:00Z', '2026-12-15T00:00:00Z', '2026-12-16T00:00:00Z'], ['2026-12'], { vencidas: true })
+  assert.deepEqual(pasan, ['2026-12-14T00:00:00Z'])
+})
+
+test('F2 varios meses: «Solo vencidas» recorta cada mes elegido por separado y no mira los meses no elegidos', () => {
+  const pasan = ids_por_vencimiento(['2026-10-10', '2026-11-30', '2026-12-14', '2026-12-15', '2026-12-31', '2027-01-10', '2026-09-01'], ['2026-10', '2026-11', '2026-12'], { vencidas: true })
+  assert.deepEqual(pasan, ['2026-10-10', '2026-11-30', '2026-12-14'])
+})
+
+test('F2 un mes futuro elegido con «Solo vencidas» queda sin ventas; al apagarla vuelven', () => {
+  const a = venta([cuota('2027-01-10', 100, 0)])
+  const vm = vista_con_filtros([cliente(1, 'Uno', [a])], ['2027-01'], { vencidas: true })
+  assert.deepEqual(ids(vm), [])
+  vm.solo_vencidas = false
+  assert.deepEqual(ids(vm), [a.id])
+})
+
+test('F3 sin vencimiento válido: con «Solo vencidas» apagada alcanza el período; encendida no califica', () => {
+  const sin_fecha = venta([cuota(null, 100, 0, '2026-11')])
+  const fecha_rota = venta([cuota('no-es-fecha', 100, 0, '2026-11')])
+  const vacia = venta([cuota('', 100, 0, '2026-11')])
+  const clientes = () => [cliente(1, 'Uno', [sin_fecha, fecha_rota, vacia])]
+  const esperadas = [sin_fecha.id, fecha_rota.id, vacia.id].sort((x, y) => x - y)
+  assert.deepEqual(ids(vista_con_filtros(clientes(), ['2026-11'], { vencidas: false })), esperadas)
+  assert.deepEqual(ids(vista_con_filtros(clientes(), ['2026-11'], { vencidas: true })), [])
+})
+
+test('F3 una venta con una cuota vencida y otra sin fecha en el mismo mes entra por la vencida y cuenta solo esa cuota', () => {
+  const a = venta([cuota('2026-11-10', 100, 0), cuota(null, 50, 0, '2026-11')])
+  const vm = vista_con_filtros([cliente(1, 'Uno', [a])], ['2026-11'], { vencidas: true })
+  assert.deepEqual(ids(vm), [a.id])
+  assert.equal(vm.totales.cuotas, 1)
+  assert.deepEqual(sin_ceros(vm.totales.total), { USD: 100 })
+})
+
+test('F4 las dos casillas coinciden en la MISMA cuota: vencida pagada + futura impaga no califica', () => {
+  // Una cuota vencida sin saldo y otra con saldo pero futura: cada casilla la cumple una cuota distinta, no la misma.
+  const separadas = venta([cuota('2026-12-05', 100, 100), cuota('2026-12-28', 100, 0)])
+  const misma = venta([cuota('2026-12-05', 100, 40), cuota('2026-12-28', 100, 0)])
+  const vm = vista_con_filtros([cliente(1, 'Uno', [separadas, misma])], ['2026-12'], { vencidas: true, por_cobrar: true })
+  assert.deepEqual(ids(vm), [misma.id])
+})
+
+test('F4 las casillas son independientes: cada una sola agrega solo su condición', () => {
+  const pagada_vencida = venta([cuota('2026-12-05', 100, 100)])
+  const impaga_futura = venta([cuota('2026-12-28', 100, 0)])
+  const impaga_vencida = venta([cuota('2026-12-05', 100, 0)])
+  const clientes = () => [cliente(1, 'Uno', [pagada_vencida, impaga_futura, impaga_vencida])]
+  const ordenar = (lista) => lista.sort((x, y) => x - y)
+  assert.deepEqual(ids(vista_con_filtros(clientes(), ['2026-12'], {})), ordenar([pagada_vencida.id, impaga_futura.id, impaga_vencida.id]))
+  assert.deepEqual(ids(vista_con_filtros(clientes(), ['2026-12'], { vencidas: true })), ordenar([pagada_vencida.id, impaga_vencida.id]))
+  assert.deepEqual(ids(vista_con_filtros(clientes(), ['2026-12'], { por_cobrar: true })), ordenar([impaga_futura.id, impaga_vencida.id]))
+  assert.deepEqual(ids(vista_con_filtros(clientes(), ['2026-12'], { vencidas: true, por_cobrar: true })), [impaga_vencida.id])
+})
+
+test('F4 «Solo por cobrar» con «Solo vencidas» incluye pagos parciales vencidos', () => {
+  const parcial = venta([cuota('2026-12-01', 100, 30)])
+  const vm = vista_con_filtros([cliente(1, 'Uno', [parcial])], ['2026-12'], { vencidas: true, por_cobrar: true })
+  assert.deepEqual(ids(vm), [parcial.id])
+  assert.deepEqual(sin_ceros(vm.totales.pendiente), { USD: 70 })
+})
+
+test('F5 tarjetas: con las dos casillas suman exactamente las cuotas que habilitan la fila, y la tabla conserva la venta completa', () => {
+  // Venta A: dic vencida con saldo (100, cobrado 40), dic vencida pagada (50), dic futura impaga (200), ene fuera.
+  const a = venta([cuota('2026-12-02', 100, 40), cuota('2026-12-10', 50, 50), cuota('2026-12-28', 200, 0), cuota('2027-01-10', 300, 0)])
+  // Venta B (ARS): dic vencida impaga (1000) y nov vencida impaga (500, otro mes, no elegido).
+  const b = venta([cuota('2026-12-14', 1000, 0), cuota('2026-11-10', 500, 0)], { moneda: 'ARS' })
+  // Venta C: solo futura, no entra con «Solo vencidas».
+  const c = venta([cuota('2026-12-31', 80, 0)])
+  const clientes = () => [cliente(1, 'Uno', [a, b, c])]
+
+  const solo_vencidas = vista_con_filtros(clientes(), ['2026-12'], { vencidas: true })
+  assert.deepEqual(ids(solo_vencidas), [a.id, b.id].sort((x, y) => x - y))
+  assert.equal(solo_vencidas.totales.cuotas, 3)
+  assert.deepEqual(sin_ceros(solo_vencidas.totales.total), { USD: 150, ARS: 1000 })
+  assert.deepEqual(sin_ceros(solo_vencidas.totales.cobrado), { USD: 90 })
+  assert.deepEqual(sin_ceros(solo_vencidas.totales.pendiente), { USD: 60, ARS: 1000 })
+  assert.equal(solo_vencidas.resumen_de(solo_vencidas.clientes_visibles[0].ventas_visibles[0]).total, a.cuotas.reduce((s, q) => s + q.monto, 0))
+
+  const ambas = vista_con_filtros(clientes(), ['2026-12'], { vencidas: true, por_cobrar: true })
+  assert.deepEqual(ids(ambas), [a.id, b.id].sort((x, y) => x - y))
+  assert.equal(ambas.totales.cuotas, 2)
+  assert.deepEqual(sin_ceros(ambas.totales.total), { USD: 100, ARS: 1000 })
+  assert.deepEqual(sin_ceros(ambas.totales.cobrado), { USD: 40 })
+  assert.deepEqual(sin_ceros(ambas.totales.pendiente), { USD: 60, ARS: 1000 })
+  assert.equal(ambas.cantidad_ventas_visibles, 2)
+})
+
+test('F5 tarjetas: una venta es visible si y solo si aporta al menos una cuota, con cualquier combinación de casillas', () => {
+  const casos = [
+    [cuota('2026-12-14', 100, 0)],
+    [cuota('2026-12-15', 100, 0)],
+    [cuota('2026-12-14', 100, 100)],
+    [cuota('2026-12-20', 100, 0), cuota('2026-12-01', 100, 100)],
+    [cuota('2026-12-01', 100, 100), cuota('2026-12-03', 100, 60)],
+    [cuota(null, 100, 0, '2026-12')],
+    [cuota('no-es-fecha', 100, 100, '2026-12')],
+  ]
+  casos.forEach((cuotas, i) => {
+    ;[false, true].forEach((vencidas) => {
+      ;[false, true].forEach((por_cobrar) => {
+        const vm = vista_con_filtros([cliente(1, 'Uno', [venta(cuotas)])], ['2026-12'], { vencidas: vencidas, por_cobrar: por_cobrar })
+        const motivo = 'caso ' + i + (vencidas ? ' vencidas' : '') + (por_cobrar ? ' por_cobrar' : '')
+        assert.equal(vm.cantidad_ventas_visibles === 1, vm.totales.cuotas >= 1, motivo)
+      })
+    })
+  })
+})
+
+test('F5 las comisiones se reparten por cuota sin cambiar con «Solo vencidas»: solo suman las cuotas que pasan', () => {
+  // Pagada vencida (oct) + impaga futura (dic): a_pagar 10 cae en la pagada, por_liberar 20 en la impaga.
+  const v = venta([cuota('2026-10-10', 100, 100), cuota('2026-12-28', 100, 0)], { comision: con_comision(30, 10, 20, 'USD') })
+  const vm = vista_con_filtros([cliente(1, 'Uno', [v])], ['2026-10', '2026-12'], { vencidas: true })
+  assert.deepEqual(sin_ceros(vm.totales.a_pagar), { USD: 10 })
+  assert.deepEqual(sin_ceros(vm.totales.por_liberar), {})
+  vm.solo_vencidas = false
+  assert.deepEqual(sin_ceros(vm.totales.por_liberar), { USD: 20 })
+})
+
+test('F6 apagar «Solo vencidas» restituye las ventas y las cifras', () => {
+  const a = venta([cuota('2026-12-02', 100, 0), cuota('2026-12-28', 200, 0)])
+  const vm = vista_con_filtros([cliente(1, 'Uno', [a])], ['2026-12'], {})
+  const antes = { cuotas: vm.totales.cuotas, total: sin_ceros(vm.totales.total) }
+  assert.equal(antes.cuotas, 2)
+  vm.solo_vencidas = true
+  assert.equal(vm.totales.cuotas, 1)
+  assert.deepEqual(sin_ceros(vm.totales.total), { USD: 100 })
+  vm.solo_vencidas = false
+  assert.equal(vm.totales.cuotas, antes.cuotas)
+  assert.deepEqual(sin_ceros(vm.totales.total), antes.total)
+})
+
+test('F7 «Solo vencidas» arranca apagada, también al elegir meses', () => {
+  const vm = crear_vista([])
+  assert.equal(vm.solo_vencidas, false)
+  alternar(vm, '2026-12')
+  assert.equal(vm.solo_vencidas, false)
+})
+
+test('F7 quitar el último mes elegido limpia «Solo vencidas» y no toca «Solo por cobrar»', () => {
+  const vm = crear_vista([])
+  alternar(vm, '2026-11')
+  alternar(vm, '2026-12')
+  vm.solo_vencidas = true
+  vm.solo_pendientes = true
+  alternar(vm, '2026-11')
+  assert.equal(vm.solo_vencidas, true, 'con un mes todavía elegido se conserva')
+  alternar(vm, '2026-12')
+  assert.deepEqual(vm.meses_seleccionados, [])
+  assert.equal(vm.solo_vencidas, false)
+  assert.equal(vm.solo_pendientes, true)
+})
+
+test('F7 pulsar Todos (limpiar_meses) limpia «Solo vencidas» y no toca «Solo por cobrar»', () => {
+  const vm = crear_vista([])
+  alternar(vm, '2026-12')
+  vm.solo_vencidas = true
+  vm.solo_pendientes = true
+  limpiar(vm)
+  assert.equal(vm.solo_vencidas, false)
+  assert.equal(vm.solo_pendientes, true)
+})
+
+test('F7 Todos conserva las ventas y cifras de siempre aunque se haya usado «Solo vencidas» antes', () => {
+  const vencida = venta([cuota('2026-12-02', 100, 0)])
+  const futura = venta([cuota('2026-12-28', 200, 0)])
+  const sin_cuotas = venta([], { monto_total: 80 })
+  const vm = crear_vista([cliente(1, 'Uno', [vencida, futura, sin_cuotas])])
+  const antes = ids(vm)
+  const total_antes = sin_ceros(vm.totales.total)
+  alternar(vm, '2026-12')
+  vm.solo_vencidas = true
+  assert.deepEqual(ids(vm), [vencida.id])
+  limpiar(vm)
+  assert.deepEqual(ids(vm), antes)
+  assert.deepEqual(sin_ceros(vm.totales.total), total_antes)
+})
+
+test('F7 en Todos «Solo por cobrar» sigue usando el saldo de la venta', () => {
+  const debe = venta([cuota('2025-01-10', 100, 0)])
+  const pagada = venta([cuota('2026-10-10', 100, 100)])
+  const vm = crear_vista([cliente(1, 'Uno', [debe, pagada])])
+  vm.solo_pendientes = true
+  assert.deepEqual(ids(vm), [debe.id])
+})
+
+test('F8 la vista muestra los rótulos «Solo por cobrar» y «Solo vencidas», y ya no «Con saldo pendiente»', () => {
+  const fuente = readFileSync(new URL('views/cobranzas/Ventas.vue', RAIZ), 'utf8')
+  const plantilla = fuente.slice(0, fuente.indexOf('<script>'))
+  assert.ok(plantilla.includes('Solo por cobrar'), 'falta el rótulo «Solo por cobrar»')
+  assert.ok(plantilla.includes('Solo vencidas'), 'falta el rótulo «Solo vencidas»')
+  assert.ok(!plantilla.includes('Con saldo pendiente'), 'no debería quedar «Con saldo pendiente»')
+  assert.ok(/v-model="solo_vencidas"/.test(plantilla), 'la casilla «Solo vencidas» tiene que estar ligada a solo_vencidas')
+})
