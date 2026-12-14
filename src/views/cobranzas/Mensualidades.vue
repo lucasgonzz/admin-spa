@@ -124,6 +124,14 @@
       </button>
     </div>
 
+    <!-- Pagos registrados por el agente: la tarjeta pide su propio listado (GET cobranzas/pagos-por-revisar),
+         separado de la tabla. Facturar reusa emitir_factura con el período del pago. -->
+    <pagos-por-revisar
+      ref="pagos_por_revisar"
+      @emitir-factura="on_emitir_factura_de_pago"
+      @abrir-cliente="on_abrir_cliente_de_pago"
+    />
+
     <!-- Carga inicial -->
     <div v-if="loading && !cargado_alguna_vez" class="text-center py-5">
       <span class="spinner-border text-primary" role="status" aria-hidden="true" />
@@ -399,6 +407,7 @@
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import ClienteModal from '@/components/cobranzas/ClienteModal.vue'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
+import PagosPorRevisar from '@/components/cobranzas/PagosPorRevisar.vue'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 import { etiqueta_corta, etiqueta_larga, formatear_fecha, lista_de_meses, mes_corriente, sumar_meses, texto_hace_meses } from '@/components/cobranzas/meses'
 import { format_plata } from '@/components/cobranzas/plata'
@@ -435,7 +444,7 @@ const MAXIMO_MESES = 24
  */
 export default {
   name: 'ViewCobranzasMensualidades',
-  components: { ClienteModal, RegistrarPagoModal, EstadoMensualidadBadge },
+  components: { ClienteModal, RegistrarPagoModal, EstadoMensualidadBadge, PagosPorRevisar },
   data() {
     return {
       // true mientras se consulta la tabla.
@@ -1118,14 +1127,65 @@ export default {
     on_modal_cliente_cerrado() {
       this.modal_cliente.show = false
       this.cargar()
+      this.refrescar_tarjeta_pagos()
+    },
+    /**
+     * Recarga la tarjeta de pagos registrados por el agente (si ya está montada).
+     */
+    refrescar_tarjeta_pagos() {
+      const tarjeta = this.$refs.pagos_por_revisar
+      if (tarjeta && typeof tarjeta.cargar === 'function') {
+        tarjeta.cargar()
+      }
+    },
+    /**
+     * Fila de la tabla para un cliente de la tarjeta (tiene los datos fiscales que usa el confirm);
+     * si no está cargada (otro filtro o búsqueda) se arma uno mínimo con lo que manda la tarjeta.
+     * @param {{id: number|null, nombre: string}} cliente
+     * @returns {Object|null} null si la tarjeta no trae id de cliente
+     */
+    cliente_de_tarjeta(cliente) {
+      if (!cliente || !cliente.id) {
+        return null
+      }
+      const fila = this.clientes.find(function (c) { return c.id === cliente.id })
+      return fila || { id: cliente.id, nombre: cliente.nombre, name: cliente.nombre, company_name: null }
+    },
+    /**
+     * La tarjeta pidió abrir la ficha del cliente de un pago.
+     * @param {{id: number|null, nombre: string}} cliente
+     */
+    on_abrir_cliente_de_pago(cliente) {
+      const fila = this.cliente_de_tarjeta(cliente)
+      if (fila) {
+        this.abrir_cliente(fila)
+      }
+    },
+    /**
+     * La tarjeta pidió facturar un pago: se emite el período DEL PAGO, no el mes de referencia.
+     * @param {Object} pago
+     */
+    on_emitir_factura_de_pago(pago) {
+      const cliente = this.cliente_de_tarjeta({
+        id: (pago.cliente && pago.cliente.id) || pago.client_id,
+        nombre: pago.cliente && (pago.cliente.nombre || pago.cliente.company_name || pago.cliente.name),
+      })
+      if (!cliente || !pago.periodo) {
+        this.avisar('No se puede facturar: falta el cliente o el período del pago.', 'danger')
+        return
+      }
+      this.emitir_factura(cliente, pago.periodo)
     },
     /**
      * Emitir la Factura C del mes de referencia (POST client/{id}/emitir-factura). Confirmación
      * obligatoria: es un comprobante fiscal real e irreversible.
      * @param {Object} cliente
+     * @param {string} [periodo] período a facturar (AAAA-MM); por defecto el mes de referencia
      */
-    emitir_factura(cliente) {
+    emitir_factura(cliente, periodo) {
       const self = this
+      // Período efectivo: el del pago si viene de la tarjeta, si no el mes de referencia de la vista.
+      const periodo_a_facturar = periodo || this.mes_referencia
       if (this.hay_accion_en_curso(cliente)) {
         return
       }
@@ -1137,7 +1197,7 @@ export default {
       // irreversible; el monto real se muestra recién en el toast de éxito, con `importe_total`.
       const confirmado = window.confirm(
         '¿Emitir la factura de la mensualidad de ' + (cliente.nombre || 'este cliente') +
-        ' (' + etiqueta_larga(this.mes_referencia) + ')' +
+        ' (' + etiqueta_larga(periodo_a_facturar) + ')' +
         // Con el flag guardado la factura sale sin CUIT; una API vieja no manda la clave (= false).
         (cliente.facturar_consumidor_final ? ' a Consumidor final (sin CUIT)' : '') + '? ' +
         'El total se recalcula con los empleados actualizados del cliente' +
@@ -1150,16 +1210,18 @@ export default {
       }
       self.marcar_accion(cliente, 'factura')
       api
-        .post('/client/' + cliente.id + '/emitir-factura', { periodo: self.mes_referencia }, { silent_error: true })
+        .post('/client/' + cliente.id + '/emitir-factura', { periodo: periodo_a_facturar }, { silent_error: true })
         .then(function (res) {
           const data = res.data || {}
           self.marcar_accion(cliente, null)
           if (data.ok) {
+            // La tarjeta de pagos del agente deja de mostrar «falta facturar» de este pago.
+            self.refrescar_tarjeta_pagos()
             // `importe_total` es lo que efectivamente facturó AFIP (ya con los empleados
             // sincronizados): acá sí es un hecho consumado, a diferencia del monto que se sacó
             // del confirm() de arriba.
             self.avisar(data.ya_facturado
-              ? etiqueta_larga(self.mes_referencia) + ' de ' + cliente.nombre + ' ya estaba facturado.'
+              ? etiqueta_larga(periodo_a_facturar) + ' de ' + cliente.nombre + ' ya estaba facturado.'
               : 'Factura emitida a ' + cliente.nombre + ' por ' + format_plata(data.importe_total) + ' (CAE ' + data.cae + ').')
           } else {
             self.avisar(data.error_message || 'No se pudo emitir la factura.', 'danger')
