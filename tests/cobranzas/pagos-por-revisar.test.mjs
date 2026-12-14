@@ -57,3 +57,13 @@ test('Mensualidades.vue acepta un período explícito al emitir factura y no agr
   assert.match(fuente, /emitir_factura\(cliente,\s*periodo/, 'emitir_factura debe recibir el período del pago')
   assert.match(fuente, /pagos-por-revisar/i)
 })
+
+test('plata muestra centavos en ARS y conserva el guion sin dato', async () => {
+  const tarjeta = await cargar_tarjeta()
+  const plata = tarjeta.methods.plata
+  assert.equal(plata(1234.56), 'ARS 1.234,56')
+  assert.equal(plata(1000), 'ARS 1.000')
+  assert.equal(plata(null), '—')
+  assert.equal(plata(undefined), '—')
+  assert.equal(plata(''), '—')
+})

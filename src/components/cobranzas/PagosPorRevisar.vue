@@ -146,7 +146,7 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import { etiqueta_larga, formatear_fecha } from '@/components/cobranzas/meses'
-import { format_plata } from '@/components/cobranzas/plata'
+import { format_monto_con_moneda } from '@/components/cobranzas/plata'
 import { pedir_comprobante } from '@/components/cobranzas/comprobante'
 
 /** Textos de `cartel_resultado.motivo` (motivos cerrados del backend). */
@@ -222,7 +222,7 @@ export default {
      * @returns {string}
      */
     plata(valor) {
-      return valor === null || valor === undefined || valor === '' ? '—' : format_plata(valor)
+      return valor === null || valor === undefined || valor === '' ? '—' : format_monto_con_moneda(valor, 'ARS')
     },
     /**
      * Nombre a mostrar del cliente del pago.
