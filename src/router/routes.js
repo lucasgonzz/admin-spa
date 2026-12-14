@@ -198,6 +198,18 @@ const routes_def = [
     meta: { requiresAuth: true, nav: true, icon: 'cpu' },
   },
   {
+    /**
+     * Videos a editar (misión meta-campanas-agente, 14/12/2026): la cola de los crudos de video que suben los comercios desde el
+     * Asistente. Lucas reserva uno, descarga el crudo por un enlace firmado, sube el editado por partes (retomable) o lo rechaza
+     * con una nota. Habla con `admin/meta-videos/*`. Va pegada a Serper porque es otro servicio que se atiende desde el admin.
+     */
+    path: '/videos-a-editar',
+    name: 'videos_a_editar',
+    text: 'Videos a editar',
+    component: () => import('@/views/VideosAEditar.vue'),
+    meta: { requiresAuth: true, nav: true, icon: 'camera-reels', title: 'Videos a editar' },
+  },
+  {
     path: '/serper',
     name: 'serper',
     text: 'Serper',

@@ -92,6 +92,7 @@ const MENU_LAYOUT = [
   'diagnosticos',
   'pipelines',
   'support',
+  'videos_a_editar',
   {
     name: 'nav_versiones',
     text: 'Versiones',
