@@ -31,7 +31,7 @@
                 <select v-model="ai_plan_id_elegido" class="form-select form-select-sm">
                   <option :value="null">Sin paquete (sin tope)</option>
                   <option v-for="paquete in paquetes_para_select" :key="paquete.id" :value="paquete.id">
-                    {{ paquete.nombre }} — {{ precio_visible(paquete.precio_usd) }}{{ paquete.activo ? '' : ' (dado de baja)' }}
+                    {{ paquete.nombre }} — {{ precio_del_paquete_visible(paquete) }}{{ paquete.activo ? '' : ' (dado de baja)' }}
                   </option>
                 </select>
               </div>
@@ -100,6 +100,9 @@
               <p v-if="renglon_serper_del_mes" class="tokens-tabla__nota mb-0 mt-1">
                 El gasto incluye {{ usd_serper_visible(renglon_serper_del_mes.costo_usd) }} de búsquedas en internet.
               </p>
+              <p v-if="renglon_imagenes_del_mes" class="tokens-tabla__nota mb-0 mt-1">
+                El gasto incluye {{ usd_serper_visible(renglon_imagenes_del_mes.costo_usd) }} de imágenes generadas.
+              </p>
               <p v-if="gasto_modelos_sin_precio_texto" class="tokens-tabla__nota mb-0 mt-1">
                 No incluye {{ gasto_modelos_sin_precio_texto }}: sin precio cargado. El sistema del cliente los
                 cuenta a la tarifa más cara, así que allá el gasto puede dar más alto.
@@ -114,6 +117,15 @@
                 {{ numero(renglon_serper_del_mes.consultas) }}
                 {{ renglon_serper_del_mes.consultas === 1 ? 'consulta' : 'consultas' }}
                 · {{ usd_serper_visible(renglon_serper_del_mes.costo_usd) }}
+              </span>
+            </p>
+
+            <!-- Imágenes de OpenAI del mes (misión saldo-mensual-agentes): salen del mismo saldo. Sólo si admin-api -->
+            <!-- manda `gasto_del_mes.imagenes`; con un admin-api viejo no aparece.                                  -->
+            <p v-if="renglon_imagenes_del_mes" class="tokens-serper-mes mt-2 mb-0">
+              <span class="tokens-gasto__valor">{{ texto_imagenes_del_mes }}</span>
+              <span v-if="renglon_imagenes_del_mes.sin_uso_informado > 0" class="tokens-tabla__nota">
+                ({{ renglon_imagenes_del_mes.sin_uso_informado }} sin consumo informado, a costo estimado)
               </span>
             </p>
 
@@ -616,6 +628,7 @@ import { nombre_proveedor, nombre_pensamiento } from '@/utils/ia'
 import ImagePlanCard from './ImagePlanCard.vue'
 import { etiqueta_de_rol } from './tokens/rol_de_persona'
 import { renglon_serper, usd_serper_visible } from './tokens/serper_del_mes'
+import { renglon_imagenes, texto_renglon_imagenes, precio_del_paquete_visible } from './tokens/imagenes_del_mes'
 import { nombre_de_proceso, resumen_de_embeddings } from './tokens/procesos_ia'
 
 /**
@@ -866,6 +879,21 @@ export default {
      */
     renglon_serper_del_mes() {
       return renglon_serper(this.gasto_del_mes)
+    },
+    /**
+     * Renglón de imágenes generadas del mes: {cantidad, costo_usd, sin_uso_informado}, o null si admin-api
+     * todavía no manda `gasto_del_mes.imagenes` (versión vieja).
+     * @returns {{cantidad: number, costo_usd: number, sin_uso_informado: number}|null}
+     */
+    renglon_imagenes_del_mes() {
+      return renglon_imagenes(this.gasto_del_mes)
+    },
+    /**
+     * Texto del renglón de imágenes («Imágenes generadas este mes: N · US$ X»).
+     * @returns {string}
+     */
+    texto_imagenes_del_mes() {
+      return this.renglon_imagenes_del_mes ? texto_renglon_imagenes(this.renglon_imagenes_del_mes) : ''
     },
     /**
      * Qué parte del tope se gastó, en porcentaje entero y sin techo: 112 % es un dato que se tiene que
@@ -1365,6 +1393,14 @@ export default {
      */
     usd_serper_visible(valor) {
       return usd_serper_visible(valor)
+    },
+    /**
+     * Precio de un paquete para el selector: pesos si tiene mensualidad fija, dólares si no.
+     * @param {Object} paquete
+     * @returns {string}
+     */
+    precio_del_paquete_visible(paquete) {
+      return precio_del_paquete_visible(paquete)
     },
     /**
      * Costo en dólares, listo para mostrar.

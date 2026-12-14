@@ -55,6 +55,26 @@
               />
             </div>
 
+            <!-- Mensualidad fija en pesos (misión saldo-mensual-agentes): opcional; si está, manda sobre el precio en USD. -->
+            <div class="col-md-6">
+              <label class="form-label small mb-1 fw-semibold" for="ai-plan-precio-ars">Mensualidad fija (ARS)</label>
+              <div class="input-group">
+                <span class="input-group-text">$</span>
+                <input
+                  id="ai-plan-precio-ars"
+                  v-model="form.precio_ars"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="form-control"
+                  placeholder="Sin mensualidad fija"
+                />
+              </div>
+              <div class="form-text">
+                Si la cargás, se cobra este importe y no se usa el dólar. Si la dejás vacía, se cobra el precio en USD a la cotización de Cobranzas.
+              </div>
+            </div>
+
             <!-- Precio mensual en dólares. -->
             <div class="col-md-6">
               <label class="form-label small mb-1 fw-semibold">Precio (USD/mes)</label>
@@ -204,7 +224,7 @@
             <tbody>
               <tr v-for="paquete in paquetes_ordenados" :key="paquete.id" :class="{ 'text-muted': !paquete.activo }">
                 <td class="fw-semibold">{{ paquete.nombre }}</td>
-                <td class="text-end">{{ precio_visible(paquete.precio_usd) }}</td>
+                <td class="text-end">{{ precio_del_paquete_visible(paquete) }}</td>
                 <td class="text-end">{{ tope_gasto_visible(paquete.tope_gasto_usd_mensual) }}</td>
                 <td class="text-end">{{ tope_visible(paquete.tope_tokens_mensual) }}</td>
                 <td class="text-end">{{ tope_visible(paquete.tope_interacciones_diarias) }}</td>
@@ -308,6 +328,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import AiImagePlansConfig from './AiImagePlansConfig.vue'
 import { costo_por_consulta_valido } from '@/components/client/tokens/serper_del_mes'
+import { precio_del_paquete_visible } from '@/components/client/tokens/imagenes_del_mes'
 
 /**
  * Configuración de paquetes de IA (planes de suscripción) del admin.
@@ -382,6 +403,7 @@ export default {
       /** Campos del formulario de alta/edición. Los topes van como texto: '' = sin tope. */
       form: {
         nombre: '',
+        precio_ars: '',
         precio_usd: '',
         tope_gasto_usd_mensual: '',
         tope_tokens_mensual: '',
@@ -547,6 +569,7 @@ export default {
       this.editando_id = null
       this.form = {
         nombre: '',
+        precio_ars: '',
         precio_usd: '',
         tope_gasto_usd_mensual: '',
         tope_tokens_mensual: '',
@@ -567,6 +590,7 @@ export default {
       this.editando_id = paquete.id
       this.form = {
         nombre: paquete.nombre || '',
+        precio_ars: paquete.precio_ars === null || paquete.precio_ars === undefined ? '' : String(paquete.precio_ars),
         precio_usd: paquete.precio_usd === null || paquete.precio_usd === undefined ? '' : String(paquete.precio_usd),
         tope_gasto_usd_mensual: this.tope_a_input(paquete.tope_gasto_usd_mensual),
         tope_tokens_mensual: this.tope_a_input(paquete.tope_tokens_mensual),
@@ -628,6 +652,7 @@ export default {
 
       const payload = {
         nombre: String(this.form.nombre).trim(),
+        precio_ars: this.form.precio_ars === '' || this.form.precio_ars === null ? null : Number(this.form.precio_ars),
         precio_usd: this.form.precio_usd === '' || this.form.precio_usd === null ? 0 : Number(this.form.precio_usd),
         tope_gasto_usd_mensual: this.tope_a_payload(this.form.tope_gasto_usd_mensual),
         tope_tokens_mensual: this.tope_a_payload(this.form.tope_tokens_mensual),
@@ -671,6 +696,7 @@ export default {
       this.cambiando_estado_id = paquete.id
       const payload = {
         nombre: paquete.nombre,
+        precio_ars: paquete.precio_ars === null || paquete.precio_ars === undefined ? null : Number(paquete.precio_ars),
         precio_usd: paquete.precio_usd === null || paquete.precio_usd === undefined ? 0 : Number(paquete.precio_usd),
         tope_gasto_usd_mensual: this.tope_a_payload(this.tope_a_input(paquete.tope_gasto_usd_mensual)),
         tope_tokens_mensual: this.tope_a_payload(this.tope_a_input(paquete.tope_tokens_mensual)),
@@ -697,6 +723,15 @@ export default {
             detail: { message: resolve_error_message(error), variant: 'danger' },
           }))
         })
+    },
+
+    /**
+     * Precio de un paquete para la tabla: «$ 25.000» con mensualidad fija en pesos, «US$ x» si no.
+     * @param {Object} paquete
+     * @returns {string}
+     */
+    precio_del_paquete_visible(paquete) {
+      return precio_del_paquete_visible(paquete)
     },
 
     /**
