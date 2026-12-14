@@ -4,8 +4,14 @@
     <!-- Con sesión y algo por ver. -->
     <template v-if="con_sesion && siguiente">
       <p class="rr-avance">
-        <b>{{ vistos }} de {{ total }}</b> {{ total === 1 ? 'video visto' : 'videos vistos' }}
+        <!-- Cada número va con su etiqueta en un span propio: al angostar la pantalla, flex-wrap los baja enteros. -->
+        <span class="rr-cuenta">
+          <b>{{ vistos }} de {{ total }}</b> {{ total === 1 ? 'video visto' : 'videos vistos' }}
+        </span>
         <span class="barra rr-barra" aria-hidden="true"><i :style="{ width: porcentaje + '%' }" /></span>
+        <span class="rr-cuenta">
+          <b>{{ minutos_vistos }} de {{ minutos_totales }}</b> {{ etiqueta_minutos }}
+        </span>
       </p>
       <button type="button" class="rr-boton" @click="$emit('continuar')">
         <span class="rr-accion">{{ hay_avance ? 'Continuar' : 'Empezar' }}</span>
@@ -14,10 +20,20 @@
       </button>
     </template>
 
-    <!-- Con sesión y todo visto. -->
-    <p v-else-if="con_sesion" class="rr-listo">
-      <span aria-hidden="true">✓</span> Completaste todos los cursos. Podés volver a cualquier video cuando quieras.
-    </p>
+    <!-- Con sesión y todo visto: las dos cuentas (sólo si hay catálogo) y el mensaje de finalización de siempre. -->
+    <template v-else-if="con_sesion">
+      <p v-if="total > 0" class="rr-avance">
+        <span class="rr-cuenta">
+          <b>{{ vistos }} de {{ total }}</b> {{ total === 1 ? 'video visto' : 'videos vistos' }}
+        </span>
+        <span class="rr-cuenta">
+          <b>{{ minutos_vistos }} de {{ minutos_totales }}</b> {{ etiqueta_minutos }}
+        </span>
+      </p>
+      <p class="rr-listo">
+        <span aria-hidden="true">✓</span> Completaste todos los cursos. Podés volver a cualquier video cuando quieras.
+      </p>
+    </template>
 
     <!-- Sin sesión: no hay avance que mostrar, sólo por dónde empezar. -->
     <template v-else>
@@ -34,8 +50,20 @@
 <script>
 import { LINEA_INVITADO, recortar } from '../../utiles'
 
+/** Formato de los minutos: español de Argentina (coma decimal) con hasta un decimal. */
+const FORMATO_MINUTOS = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 })
+
 /**
- * Resumen del recorrido: "n de 379 videos vistos" con barra y el botón principal "Continuar" / "Empezar" que lleva al
+ * Pasa segundos a minutos escritos en es-AR con hasta un decimal (140 s → "2,3").
+ * @param {number} segundos Segundos ya sumados: se redondea una sola vez, sobre el total.
+ * @returns {string}
+ */
+function formatear_minutos(segundos) {
+  return FORMATO_MINUTOS.format((Number(segundos) || 0) / 60)
+}
+
+/**
+ * Resumen del recorrido: "n de 379 videos vistos" con barra, "X de Y minutos vistos" y el botón principal "Continuar" / "Empezar" que lleva al
  * video donde seguir. Sin sesión muestra "Empezar por el curso N" y la línea de invitado. Con todo completo, un
  * mensaje y ningún botón.
  */
@@ -48,6 +76,10 @@ export default {
     vistos: { type: Number, default: 0 },
     /** Videos en todo el centro. */
     total: { type: Number, default: 0 },
+    /** Segundos vistos en todo el centro (un video terminado cuenta entero; uno a medias, su fracción). */
+    segundos_vistos: { type: Number, default: 0 },
+    /** Segundos que duran todos los videos del centro. */
+    segundos_totales: { type: Number, default: 0 },
     /** Curso al que lleva el botón (`{ nro, nombre }`), o null si no hay nada por ver. */
     curso: { type: Object, default: null },
     /** Video al que lleva el botón (el que está a medias o el siguiente sin ver), o null. */
@@ -63,6 +95,27 @@ export default {
      */
     porcentaje() {
       return this.total > 0 ? Math.round((this.vistos / this.total) * 100) : 0
+    },
+    /**
+     * Minutos vistos, en es-AR con hasta un decimal.
+     * @returns {string}
+     */
+    minutos_vistos() {
+      return formatear_minutos(this.segundos_vistos)
+    },
+    /**
+     * Minutos de todos los videos, en es-AR con hasta un decimal.
+     * @returns {string}
+     */
+    minutos_totales() {
+      return formatear_minutos(this.segundos_totales)
+    },
+    /**
+     * Etiqueta de la cuenta de minutos: singular sólo si el total es exactamente un minuto.
+     * @returns {string}
+     */
+    etiqueta_minutos() {
+      return this.minutos_totales === '1' ? 'minuto visto' : 'minutos vistos'
     },
     /**
      * Nombre del curso del botón.
