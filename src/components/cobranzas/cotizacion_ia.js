@@ -153,7 +153,8 @@ export function total_a_facturar(periodo, ficha) {
  * La suma se redondea a centavos para no arrastrar error de coma flotante.
  *
  * @param {number} base total local de la mensualidad sin paquete
- * @param {*} paquete snapshot `{nombre, precio_usd, cotizacion, importe}` del backend, o null/undefined (API vieja)
+ * @param {*} paquete snapshot `{nombre, moneda, precio_usd, precio_ars, cotizacion, importe}` del backend, o null/undefined
+ *   (API vieja: sin `moneda` ni `precio_ars` se trata como USD)
  * @returns {{fila: (Object|null), total: (number|null), con_paquete: boolean}} sin paquete: fila null y total = base;
  *   con paquete sin importe: fila con `sin_cotizacion` y total null (no se suma cero)
  */
@@ -170,13 +171,31 @@ export function desglose_tabla_ficha(base, paquete) {
     return Number.isFinite(numero) ? numero : null
   }
   const importe = a_numero(paquete.importe)
+  // Cargo fijo en pesos (`moneda: 'ARS'`): no depende de cotización, así que el importe disponible alcanza.
+  const moneda = paquete.moneda === 'ARS' ? 'ARS' : 'USD'
   const fila = {
     nombre: paquete.nombre ? String(paquete.nombre) : 'Paquete de IA',
+    moneda: moneda,
     precio_usd: a_numero(paquete.precio_usd),
+    precio_ars: a_numero(paquete.precio_ars),
     cotizacion: a_numero(paquete.cotizacion),
     importe: importe,
     sin_cotizacion: importe === null,
   }
   const total = importe === null ? null : Math.round((base + importe) * 100) / 100
   return { fila: fila, total: total, con_paquete: true }
+}
+
+/**
+ * Texto de la columna de precio de la fila del paquete en la tabla de la ficha: `$ 25.000 (fijo)` con cargo en
+ * pesos, `US$ 100,00` con precio en dólares y un guion si no se conoce el precio.
+ *
+ * @param {{moneda: string, precio_usd: (number|null), precio_ars: (number|null)}} fila Fila de `desglose_tabla_ficha`.
+ * @returns {string}
+ */
+export function texto_precio_fila_paquete(fila) {
+  if (fila.moneda === 'ARS' && fila.precio_ars !== null) {
+    return '$ ' + Number(fila.precio_ars).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' (fijo)'
+  }
+  return fila.precio_usd !== null ? 'US$ ' + formatear_cotizacion(fila.precio_usd) : '—'
 }

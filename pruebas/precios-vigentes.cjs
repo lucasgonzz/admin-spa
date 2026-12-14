@@ -13,7 +13,7 @@
          0-200 / 150-600 no lo es (el backend igual responde 422, pero la pantalla no deja guardar);
        - el formato de pesos («$628.400», «$89,56») y de dólares («USD 0,0618»).
        - AJUSTE «oferta simple» (21/11/2026): vista previa de la mensualidad de Agentes
-         (10 × 1675 × 1,2 = 20100; con 1700: 20400 / 61200 / 142800), de los tres juntos
+         (fijas: 25000 / 51000 / 102000, no se recalculan con la cotización), de los tres juntos
          (1885200 → 1319640 con 30 %; 1413900 con 25 %), anticipo de los tres juntos (659820) y la
          validación espejo de los 422 del servidor, con las MISMAS claves.
     2. Que la pantalla exista y esté registrada: los seis componentes de la carpeta
@@ -177,9 +177,9 @@ if (texto !== null) {
         ganancia_porcentaje: 20,
         aviso_consumo_porcentaje: 80,
         paquetes: [
-          { clave: 'inicial', nombre: 'Inicial', tokens_usd: 10, mensualidad: 20100 },
-          { clave: 'pro', nombre: 'Pro', tokens_usd: 30, mensualidad: 60300 },
-          { clave: 'max', nombre: 'Max', tokens_usd: 70, mensualidad: 140700 },
+          { clave: 'inicial', nombre: 'Inicial', tokens_usd: 10, mensualidad: 25000 },
+          { clave: 'pro', nombre: 'Pro', tokens_usd: 30, mensualidad: 51000 },
+          { clave: 'max', nombre: 'Max', tokens_usd: 70, mensualidad: 102000 },
         ],
       },
       implementaciones: {
@@ -360,17 +360,22 @@ if (texto !== null) {
   igual('con el blue en 1700: Pro 61200', via('calculate_package_fee', [20, 30, 1700]), 61200)
   igual('con el blue en 1700: Max 142800', via('calculate_package_fee', [20, 70, 1700]), 142800)
   igual('la mensualidad se redondea a pesos enteros', via('calculate_package_fee', [20, 2.5, 1675.5]), 5027)
-  igual('los paquetes del contrato por defecto dan 20100 / 60300 / 140700',
+  igual('las mensualidades fijas del contrato por defecto son 25000 / 51000 / 102000',
     lista(via('preview_agent_packages', [contrato_base().agentes])).map(function (p) { return [p.clave, p.mensualidad] }),
-    [['inicial', 20100], ['pro', 60300], ['max', 140700]])
+    [['inicial', 25000], ['pro', 51000], ['max', 102000]])
   const agentes_1700 = contrato_base().agentes
   agentes_1700.cotizacion_usd.valor = 1700
-  igual('los paquetes con la cotización en 1700 dan 20400 / 61200 / 142800',
-    lista(via('preview_agent_packages', [agentes_1700])).map(function (p) { return p.mensualidad }), [20400, 61200, 142800])
+  igual('la cotización en 1700 no recalcula las mensualidades fijas',
+    lista(via('preview_agent_packages', [agentes_1700])).map(function (p) { return p.mensualidad }), [25000, 51000, 102000])
   const agentes_incompletos = contrato_base().agentes
   agentes_incompletos.cotizacion_usd.valor = ''
-  igual('con la cotización vacía la vista previa no inventa números',
-    lista(via('preview_agent_packages', [agentes_incompletos])).map(function (p) { return p.mensualidad }), [null, null, null])
+  const agentes_editados = contrato_base().agentes
+  agentes_editados.paquetes[1].mensualidad = 55000
+  agentes_editados.paquetes[2].mensualidad = ''
+  igual('la mensualidad editada se refleja tal cual y la vacía no inventa número',
+    lista(via('preview_agent_packages', [agentes_editados])).map(function (p) { return p.mensualidad }), [25000, 55000, null])
+  igual('con la cotización vacía las mensualidades fijas siguen iguales',
+    lista(via('preview_agent_packages', [agentes_incompletos])).map(function (p) { return p.mensualidad }), [25000, 51000, 102000])
 
   igual('lista de los tres juntos: 3 × 628400 = 1885200',
     via('calculate_three_together_list_price', [contrato_base().implementaciones.items]), 1885200)
@@ -395,7 +400,7 @@ if (texto !== null) {
     'costos_meta.tarifas.marketing.usd': ['La tarifa «Plantilla de marketing» en USD admite hasta 4 decimales.'],
     'costos_meta.vigente_desde': ['La fecha de vigencia tiene que tener el formato AAAA-MM-DD.'],
     'implementaciones.reembolsable': ['El dato «reembolsable» tiene que ser verdadero o falso.'],
-    'agentes.paquetes.pro.mensualidad': ['La mensualidad del paquete Pro la calcula el servidor.'],
+    'agentes.paquetes.pro.mensualidad': ['La mensualidad del paquete Pro tiene que ser mayor que 0.'],
     'agentes.paquetes.pro.tokens_usd': ['Paquete Pro: los tokens en USD tienen que ser mayores que 0.'],
     'agentes.cotizacion_usd.valor': ['La cotización del dólar tiene que ser mayor que 0.'],
     'agentes.aviso_consumo_porcentaje': ['El aviso de consumo tiene que estar entre 1 y 100.'],
@@ -414,10 +419,10 @@ if (texto !== null) {
     igual('el precio de «gestion» queda en su campo', Object.keys(resuelto.por_campo).indexOf('implementaciones.items.gestion.precio') !== -1, true)
     igual('la tarifa USD de marketing queda en su campo', Object.keys(resuelto.por_campo).indexOf('costos_meta.tarifas.marketing.usd') !== -1, true)
     igual('la fecha de vigencia queda en su campo', Object.keys(resuelto.por_campo).indexOf('costos_meta.vigente_desde') !== -1, true)
+    igual('el error 422 de la mensualidad del paquete queda en su campo', Object.keys(resuelto.por_campo).indexOf('agentes.paquetes.pro.mensualidad') !== -1, true)
     igual('lo que no tiene campo visible va al resumen general', resuelto.generales.slice().sort(), [
       'El dato «reembolsable» tiene que ser verdadero o falso.',
       'El nombre del plan inicial tiene que ser un texto de 1 a 80 caracteres.',
-      'La mensualidad del paquete Pro la calcula el servidor.',
     ].sort())
     igual('un mensaje suelto (string) también se acepta', extra.resolve_server_errors({ 'tienda.mensualidad': 'Mal' }, contrato_base()).por_campo['tienda.mensualidad'], 'Mal')
     igual('una clave de un plan que no existe en la pantalla va al resumen general',
@@ -467,8 +472,8 @@ if (texto !== null) {
     && /precios\.agentes\.incluye/.test(vista_agentes) && /precios\.agentes\.uso_de_tokens/.test(vista_agentes))
   cierto('Agentes.vue edita nombre y USD de cada paquete y recorre precios.agentes.paquetes',
     /precios\.agentes\.paquetes/.test(vista_agentes) && /paquete\.tokens_usd/.test(vista_agentes) && /paquete\.nombre/.test(vista_agentes))
-  cierto('Agentes.vue muestra la mensualidad calculada sólo de lectura (sin v-model)',
-    /preview_agent_packages/.test(vista_agentes) && !/v-model[^>]*mensualidad/.test(vista_agentes))
+  cierto('Agentes.vue edita la mensualidad fija en pesos de cada paquete (v-model)',
+    /v-model[^>]*paquete\.mensualidad/.test(vista_agentes) && !/preview_agent_packages/.test(vista_agentes))
   cierto('Agentes.vue marca los errores con la clave del paquete', /agentes\.paquetes\.'\s*\+\s*paquete\.clave/.test(vista_agentes))
   const vista_impl = leer_vista('Implementaciones.vue')
   cierto('Implementaciones.vue muestra el descuento de los tres juntos con precio de lista y con descuento',

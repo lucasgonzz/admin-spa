@@ -37,7 +37,7 @@
     <!-- ============================================================ -->
     <div v-if="cargado_alguna_vez && !load_error && cotizacion_ia.informada" class="cobranzas-cotizacion mb-3" role="group" aria-labelledby="cotizacion-ia-titulo">
       <div class="d-flex flex-wrap align-items-center gap-2">
-        <span id="cotizacion-ia-titulo" class="small fw-semibold">Dólar del paquete de IA</span>
+        <span id="cotizacion-ia-titulo" class="small fw-semibold">Dólar para paquetes en USD</span>
         <span v-if="cotizacion_ia.valor !== null" class="fw-semibold">${{ formatear_cotizacion(cotizacion_ia.valor) }}</span>
         <span v-else class="badge text-bg-warning">Sin cotización</span>
         <span class="text-muted small">
@@ -54,7 +54,7 @@
         </button>
       </div>
       <p v-if="cotizacion_ia.valor === null" class="small text-danger-emphasis mb-0 mt-1">
-        No hay cotización disponible: a los clientes con paquete de IA no se les calcula el cargo hasta que haya una. Ingresala a mano si hace falta.
+        Los paquetes en USD necesitan una cotización para calcular el cargo. Ingresala a mano si hace falta.
       </p>
 
       <form v-if="cotizacion_editando" id="cotizacion-ia-editor" class="row g-2 align-items-start mt-1" novalidate @submit.prevent="guardar_cotizacion(false)">

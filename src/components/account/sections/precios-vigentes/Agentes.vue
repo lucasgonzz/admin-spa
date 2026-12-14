@@ -1,10 +1,11 @@
 <template>
   <div class="precios-agentes">
-    <h3 class="h6 mb-2">Agentes de IA (un solo paquete, mensualidad por tokens)</h3>
+    <h3 class="h6 mb-2">Agentes de IA (un solo paquete, mensualidad fija en pesos)</h3>
     <p class="text-muted small mb-2">
-      Agentes es un solo producto: incluye siempre el agente de WhatsApp. Lo que cambia es el paquete de
-      tokens. La mensualidad de cada paquete son los tokens en dólares cotizados al blue más un porcentaje de ganancia
-      sobre esos tokens (hoy 20 %); se calcula sola y es de sólo lectura.
+      Según el negocio se ofrece el Agente personal, el Agente de WhatsApp o ambos; esa implementación se contrata
+      aparte y es independiente del saldo mensual. Lo que cambia es el paquete: cada uno tiene una mensualidad fija
+      en pesos y un saldo mensual en dólares para tokens, búsquedas e imágenes. La mensualidad se carga a mano: la
+      cotización y la ganancia son sólo referencias y no recalculan las mensualidades cargadas.
     </p>
 
     <!-- Textos que lee Martín y la landing: qué incluye y para qué sirven los tokens. -->
@@ -40,7 +41,7 @@
     <!-- Cotización del dólar, ganancia sobre los tokens y aviso de consumo. -->
     <div class="row g-2 mb-2">
       <div class="col-12 col-sm-6 col-lg-3">
-        <label class="form-label small" for="precios_agentes_cotizacion_valor">Cotización del dólar</label>
+        <label class="form-label small" for="precios_agentes_cotizacion_valor">Cotización del dólar (referencia, no cambia la mensualidad)</label>
         <div class="input-group input-group-sm flex-nowrap">
           <span class="input-group-text">$</span>
           <input
@@ -82,7 +83,7 @@
         <div class="invalid-feedback d-block">{{ errors['agentes.cotizacion_usd.fecha'] }}</div>
       </div>
       <div class="col-12 col-sm-6 col-lg-3">
-        <label class="form-label small" for="precios_agentes_ganancia">Ganancia sobre los tokens (%)</label>
+        <label class="form-label small" for="precios_agentes_ganancia">Ganancia sobre los tokens (%) (referencia, no cambia la mensualidad)</label>
         <div class="input-group input-group-sm flex-nowrap">
           <input
             id="precios_agentes_ganancia"
@@ -119,13 +120,13 @@
       </div>
     </div>
 
-    <!-- Los tres paquetes: nombre y USD editables, mensualidad calculada en pesos (sólo lectura). -->
+    <!-- Los tres paquetes: nombre, saldo en USD y mensualidad fija en pesos, todos editables. -->
     <div class="table-responsive">
       <table class="table table-sm align-middle precios-tabla mb-1">
         <thead>
           <tr>
             <th scope="col">Paquete</th>
-            <th scope="col" class="text-end">Tokens (USD)</th>
+            <th scope="col" class="text-end">Saldo del mes (USD)</th>
             <th scope="col" class="text-end">Mensualidad</th>
           </tr>
         </thead>
@@ -153,34 +154,47 @@
                   step="0.0001"
                   class="form-control text-end"
                   :class="{ 'is-invalid': errors['agentes.paquetes.' + paquete.clave + '.tokens_usd'] }"
-                  :aria-label="'Tokens en dólares, paquete ' + paquete.nombre"
+                  :aria-label="'Saldo del mes en dólares, paquete ' + paquete.nombre"
                   :disabled="disabled"
                 />
               </div>
               <div class="invalid-feedback d-block">{{ errors['agentes.paquetes.' + paquete.clave + '.tokens_usd'] }}</div>
             </td>
-            <!-- Calculado: USD × cotización × (1 + ganancia %). Sólo lectura, en gris. -->
-            <td class="text-end text-muted precios-calculado">{{ monthly_fee_label(paquete) }}</td>
+            <!-- Mensualidad fija en pesos: se edita y no se recalcula por cotización ni ganancia. -->
+            <td>
+              <div class="input-group input-group-sm flex-nowrap">
+                <span class="input-group-text">$</span>
+                <input
+                  v-model.number="paquete.mensualidad"
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="form-control text-end"
+                  :class="{ 'is-invalid': errors['agentes.paquetes.' + paquete.clave + '.mensualidad'] }"
+                  :aria-label="'Mensualidad en pesos, paquete ' + paquete.nombre"
+                  :disabled="disabled"
+                />
+                <span class="input-group-text">por mes</span>
+              </div>
+              <div class="invalid-feedback d-block">{{ errors['agentes.paquetes.' + paquete.clave + '.mensualidad'] }}</div>
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
     <p class="text-muted small mb-0">
-      Vista previa mientras editás; al guardar, la pantalla muestra lo que calcula el servidor.
+      Al guardar, la pantalla muestra lo que confirma el servidor.
     </p>
   </div>
 </template>
 
 <script>
-import { format_pesos, preview_agent_packages } from '@/utils/precios_vigentes'
-
 /**
- * Bloque de Agentes de IA: cotización del dólar, ganancia porcentual, aviso de consumo, textos y tabla de los
- * tres paquetes de tokens (inicial, pro y max) con su mensualidad calculada.
+ * Bloque de Agentes de IA: cotización del dólar y ganancia (referencia), aviso de consumo, textos y tabla de los
+ * tres paquetes (inicial, pro y max) con su saldo mensual en USD y su mensualidad fija en pesos, editable.
  *
- * Subcomponente de «Precios vigentes»: edita en el lugar el contrato que le pasa el orquestador. La
- * mensualidad que se ve acá es una vista previa con la misma fórmula de la API; al guardar, el
- * orquestador reemplaza el contrato por lo que devuelve la API.
+ * Subcomponente de «Precios vigentes»: edita en el lugar el contrato que le pasa el orquestador. La mensualidad
+ * NO se calcula con la cotización; al guardar, el orquestador reemplaza el contrato por lo que devuelve la API.
  */
 export default {
   name: 'PreciosAgentes',
@@ -203,33 +217,6 @@ export default {
       default: false,
     },
   },
-  computed: {
-    /**
-     * Mensualidad de cada paquete con lo que se está editando, indexada por `clave`.
-     *
-     * @returns {Object<string, (number|null)>} Pesos enteros o null si falta algún dato.
-     */
-    monthly_fees() {
-      /** Resultado por clave de paquete. */
-      const por_clave = {}
-      preview_agent_packages(this.precios.agentes).forEach(function (vista) {
-        por_clave[vista.clave] = vista.mensualidad
-      })
-      return por_clave
-    },
-  },
-  methods: {
-    /**
-     * Texto de la mensualidad de un paquete.
-     *
-     * @param {{clave: string}} paquete Paquete de Agentes.
-     * @returns {string} Importe en pesos por mes, o «—» si falta la cotización, el porcentaje de ganancia o los tokens.
-     */
-    monthly_fee_label(paquete) {
-      const mensualidad = this.monthly_fees[paquete.clave]
-      return mensualidad === null || mensualidad === undefined ? '—' : format_pesos(mensualidad) + ' por mes'
-    },
-  },
 }
 </script>
 
@@ -239,8 +226,5 @@ export default {
 }
 .precios-tabla input {
   min-width: 5rem;
-}
-.precios-calculado {
-  white-space: nowrap;
 }
 </style>

@@ -278,7 +278,7 @@
                   <!-- Paquete de IA (snapshot del backend): el importe en pesos ya viene calculado, no se reconvierte con el USD -->
                   <tr v-if="tabla_ficha.fila">
                     <td>{{ tabla_ficha.fila.nombre }}</td>
-                    <td>{{ tabla_ficha.fila.precio_usd !== null ? 'US$ ' + formatear_cotizacion(tabla_ficha.fila.precio_usd) : '—' }}</td>
+                    <td>{{ texto_precio_fila_paquete(tabla_ficha.fila) }}</td>
                     <td>1</td>
                     <td v-if="!tabla_ficha.fila.sin_cotizacion">${{ formatear_cotizacion(tabla_ficha.fila.importe) }}</td>
                     <td v-else class="text-danger-emphasis fw-semibold">Cotización no disponible</td>
@@ -952,7 +952,7 @@
 import api, { admin_api_origin, resolve_error_message } from '@/utils/axios'
 import RegistrarPagoModal from '@/components/cobranzas/RegistrarPagoModal.vue'
 import { pedir_comprobante } from '@/components/cobranzas/comprobante'
-import { desglose_paquete, desglose_tabla_ficha, formatear_cotizacion, monto_esperado_para_pago, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
+import { desglose_paquete, desglose_tabla_ficha, formatear_cotizacion, monto_esperado_para_pago, texto_precio_fila_paquete, total_a_facturar } from '@/components/cobranzas/cotizacion_ia'
 import { format_numero as format_numero_plano } from '@/components/cobranzas/plata'
 import EstadoMensualidadBadge from '@/components/cobranzas/EstadoMensualidadBadge.vue'
 /* `formatear_fecha` de meses.js se importa con otro nombre a propósito: este componente ya tiene un
@@ -1327,6 +1327,7 @@ export default {
     etiqueta_larga,
     texto_hace_meses,
     formatear_cotizacion,
+    texto_precio_fila_paquete,
     /**
      * Desglose del paquete de IA de un período (`paquete_ia` del estado del mes) o null si no hay.
      * @param {Object} periodo
