@@ -12,7 +12,7 @@
     1. Contrato NUEVO con la fuente cargada: moneda ARS (licencia y mensualidad); licencia de cada sistema
        = implementaciones.items[clave].precio ($628.400); descuento conjunto = lista × porcentaje / 100
        ($565.560) que sólo se resta con los tres sistemas; mensualidad de gestión del plan, de tienda
-       $24.900 y de agentes por paquete (Inicial por defecto; Pro $60.300; Max $140.700); todo editable.
+       $24.900 y de agentes por paquete (Inicial por defecto; Pro $51.000; Max $102.000); todo editable.
     2. El select de plan lista los planes de la fuente con sus rangos (Inicial hasta 200, Intermedio de 201
        a 600, Empresa ilimitado); un contrato con `plus` (u otro plan que ya no se ofrece) lo muestra como
        opción deshabilitada, y el `inicial` histórico de $34.200 sigue siendo histórico.
@@ -69,9 +69,9 @@ function fuente_de_la_oferta() {
     tienda: { mensualidad: 24900 },
     agentes: {
       paquetes: [
-        { clave: 'inicial', nombre: 'Inicial', tokens_usd: 10, mensualidad: 20100 },
-        { clave: 'pro', nombre: 'Pro', tokens_usd: 30, mensualidad: 60300 },
-        { clave: 'max', nombre: 'Max', tokens_usd: 70, mensualidad: 140700 },
+        { clave: 'inicial', nombre: 'Inicial', tokens_usd: 10, mensualidad: 25000 },
+        { clave: 'pro', nombre: 'Pro', tokens_usd: 30, mensualidad: 51000 },
+        { clave: 'max', nombre: 'Max', tokens_usd: 70, mensualidad: 102000 },
       ],
     },
     implementaciones: {
@@ -158,14 +158,14 @@ if (texto !== null) {
       ['gestion', 'ecommerce', 'agentes'].map(k => nuevo.contract_precios_sistemas[k].licencia), [628400, 628400, 628400])
     igual('mensualidad de gestión: la del plan Inicial', nuevo.contract_precios_sistemas.gestion.mensualidad, 55900)
     igual('mensualidad de tienda: $24.900', nuevo.contract_precios_sistemas.ecommerce.mensualidad, 24900)
-    igual('mensualidad de agentes: paquete Inicial $20.100', nuevo.contract_precios_sistemas.agentes.mensualidad, 20100)
+    igual('mensualidad de agentes: paquete Inicial $25.000', nuevo.contract_precios_sistemas.agentes.mensualidad, 25000)
     igual('descuento conjunto: 30 % de 1.885.200 = 565.560', nuevo.contract_descuento_conjunto, 565560)
     igual('el contrato nuevo arranca con el plan Inicial elegido (la API le saca la foto al guardar)', nuevo.contract_plan_gestion, 'inicial')
     igual('y se ve con el rango de la fuente (vista previa de la foto: hasta 200)', [nuevo.contract_plan_gestion_foto.clave, nuevo.contract_plan_gestion_foto.hasta, nuevo.contract_plan_gestion_foto.abono_lista], ['inicial', 200, 55900])
     igual('el select del contrato nuevo marca Inicial con el rango de la fuente', m.opciones_de_plan(nuevo)[0].texto, 'Inicial — hasta 200 operaciones por mes')
     igual('con los tres, total de licencia = 1.319.640', m.resumen_precios(nuevo).total, 1319640)
     igual('contract_precio_licencia guarda el total', nuevo.contract_precio_licencia, '1319640')
-    igual('contract_mensualidad_base suma las tres mensualidades', nuevo.contract_mensualidad_base, String(55900 + 24900 + 20100))
+    igual('contract_mensualidad_base suma las tres mensualidades', nuevo.contract_mensualidad_base, String(55900 + 24900 + 25000))
     igual('el abono mensual es editable a mano: el descuento y las licencias son números comunes', typeof nuevo.contract_descuento_conjunto, 'number')
 
     /* El descuento sólo vale con los tres sistemas. */
@@ -188,7 +188,7 @@ if (texto !== null) {
     igual('elegir Intermedio precarga $85.400', [nuevo.contract_plan_gestion, nuevo.contract_precios_sistemas.gestion.mensualidad], ['intermedio', 85400])
     m.elegir_plan_gestion(nuevo, 'empresa')
     igual('elegir Empresa precarga $182.700', [nuevo.contract_plan_gestion, nuevo.contract_precios_sistemas.gestion.mensualidad], ['empresa', 182700])
-    igual('el abono base se recalcula al elegir plan', nuevo.contract_mensualidad_base, String(182700 + 24900 + 20100))
+    igual('el abono base se recalcula al elegir plan', nuevo.contract_mensualidad_base, String(182700 + 24900 + 25000))
     m.elegir_plan_gestion(nuevo, 'plus')
     igual('un plan que la fuente no ofrece (plus) no se puede elegir', nuevo.contract_plan_gestion, 'empresa')
     igual('elegir otro plan cambia la vista previa de la foto', nuevo.contract_plan_gestion_foto.clave, 'empresa')
@@ -197,14 +197,14 @@ if (texto !== null) {
 
     /* Paquete de agentes. */
     igual('el selector de paquetes lista Inicial, Pro y Max',
-      m.opciones_de_paquete_agentes().map(o => [o.clave, o.mensualidad]), [['inicial', 20100], ['pro', 60300], ['max', 140700]])
+      m.opciones_de_paquete_agentes().map(o => [o.clave, o.mensualidad]), [['inicial', 25000], ['pro', 51000], ['max', 102000]])
     igual('por defecto el contrato nuevo está en el paquete Inicial', m.paquete_agentes_del_contrato(nuevo), 'inicial')
     m.elegir_paquete_agentes(nuevo, 'pro')
-    igual('elegir Pro pone $60.300', nuevo.contract_precios_sistemas.agentes.mensualidad, 60300)
+    igual('elegir Pro pone $51.000', nuevo.contract_precios_sistemas.agentes.mensualidad, 51000)
     igual('y se ve como Pro', m.paquete_agentes_del_contrato(nuevo), 'pro')
-    igual('el abono base suma el paquete Pro', nuevo.contract_mensualidad_base, String(182700 + 24900 + 60300))
+    igual('el abono base suma el paquete Pro', nuevo.contract_mensualidad_base, String(182700 + 24900 + 51000))
     m.elegir_paquete_agentes(nuevo, 'max')
-    igual('elegir Max pone $140.700', nuevo.contract_precios_sistemas.agentes.mensualidad, 140700)
+    igual('elegir Max pone $102.000', nuevo.contract_precios_sistemas.agentes.mensualidad, 102000)
     nuevo.contract_precios_sistemas.agentes.mensualidad = 50000
     igual('un importe cargado a mano no es ningún paquete', m.paquete_agentes_del_contrato(nuevo), '')
     m.elegir_paquete_agentes(nuevo, 'inexistente')
