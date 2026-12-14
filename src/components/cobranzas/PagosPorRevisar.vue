@@ -60,11 +60,14 @@
                 />
               </dd>
               <dt class="col-5 col-sm-4 fw-normal text-muted">Cartel</dt>
-              <dd class="col-7 col-sm-8 mb-1">{{ texto_cartel(pago) }}</dd>
+              <dd class="col-7 col-sm-8 mb-1">
+                {{ texto_cartel(pago) }}
+                <span v-if="texto_sync(pago)" class="badge ms-1" :class="clase_sync(pago)">{{ texto_sync(pago) }}</span>
+              </dd>
               <dt v-if="pago.vencimiento_adelantado" class="col-5 col-sm-4 fw-normal text-muted">Vencimiento</dt>
               <dd v-if="pago.vencimiento_adelantado" class="col-7 col-sm-8 mb-1">
-                Adelantado de {{ formatear_fecha(pago.vencimiento_adelantado.desde) }}
-                a {{ formatear_fecha(pago.vencimiento_adelantado.hasta) }}
+                Adelantado de {{ formatear_fecha(pago.vencimiento_adelantado.de || pago.vencimiento_adelantado.desde) }}
+                a {{ formatear_fecha(pago.vencimiento_adelantado.a || pago.vencimiento_adelantado.hasta) }}
               </dd>
               <dt v-if="pago.referencia_operacion" class="col-5 col-sm-4 fw-normal text-muted">Referencia</dt>
               <dd v-if="pago.referencia_operacion" class="col-7 col-sm-8 mb-1 text-break">{{ pago.referencia_operacion }}</dd>
@@ -130,7 +133,7 @@
               <button
                 type="button"
                 class="btn btn-outline-secondary btn-accion"
-                @click="$emit('abrir-cliente', pago.cliente)"
+                @click="$emit('abrir-cliente', cliente_de(pago))"
               >Abrir cliente</button>
             </div>
           </div>
@@ -197,10 +200,17 @@ export default {
       visor: { pago_id: null, abierto: false, cargando: false, error: '', objeto: '', es_pdf: false },
     }
   },
+  created() {
+    // No reactivos: numeran los pedidos del listado y avisan si el componente ya se fue.
+    this.pedido_actual = 0
+    this.desmontado = false
+  },
   mounted() {
     this.cargar()
   },
   beforeUnmount() {
+    this.desmontado = true
+    this.pedido_actual += 1
     this.cerrar_visor()
   },
   methods: {
@@ -220,16 +230,46 @@ export default {
      * @returns {string}
      */
     nombre_cliente(pago) {
+      // El backend manda `cliente` como texto (nombre a mostrar) y el id en `client_id`.
+      if (typeof pago.cliente === 'string' && pago.cliente) {
+        return pago.cliente
+      }
       const c = pago.cliente || {}
       return c.nombre || c.company_name || c.name || 'Cliente #' + (c.id || pago.client_id || '')
     },
     /**
-     * Esperado del mes, venga con el nombre que venga.
+     * Cliente del pago como objeto `{ id, nombre }`, sea cual sea la forma en que lo mande el backend.
+     * @param {Object} pago
+     * @returns {{id: number|null, nombre: string}}
+     */
+    cliente_de(pago) {
+      const c = pago.cliente && typeof pago.cliente === 'object' ? pago.cliente : {}
+      return { id: c.id || pago.client_id || null, nombre: this.nombre_cliente(pago) }
+    },
+    /**
+     * Esperado del mes: el backend lo manda en centavos (`importe_esperado_centavos`).
      * @param {Object} pago
      * @returns {number|string|null}
      */
     esperado_de(pago) {
+      if (pago.importe_esperado_centavos !== undefined && pago.importe_esperado_centavos !== null) {
+        return pago.importe_esperado_centavos / 100
+      }
       return pago.monto_esperado !== undefined ? pago.monto_esperado : pago.importe_esperado
+    },
+    /**
+     * Estado de la sincronización con el cliente (`cartel_resultado.sincronizacion`); '' si no hay dato.
+     * @param {Object} pago
+     * @returns {string}
+     */
+    texto_sync(pago) {
+      const s = pago.cartel_resultado && pago.cartel_resultado.sincronizacion
+      const textos = { confirmada: 'Sincronizado', en_curso: 'Sincronizando', incierta: 'Sync incierta: revisar' }
+      return textos[s] || ''
+    },
+    clase_sync(pago) {
+      const s = pago.cartel_resultado && pago.cartel_resultado.sincronizacion
+      return s === 'confirmada' ? 'text-bg-success' : s === 'incierta' ? 'text-bg-danger' : 'text-bg-secondary'
     },
     /**
      * true/false si el importe coincide con lo esperado; null si no se puede saber.
@@ -300,20 +340,38 @@ export default {
      */
     cargar() {
       const self = this
+      // Sólo vale el último pedido: una respuesta (o error) atrasada de otro filtro o de una recarga previa se descarta.
+      const pedido = ++self.pedido_actual
       self.cargando = true
       self.error_carga = ''
       api
         .get('/cobranzas/pagos-por-revisar', { params: { estado: self.estado }, silent_error: true })
         .then(function (res) {
+          if (self.desmontado || pedido !== self.pedido_actual) {
+            return
+          }
           const data = res.data || {}
           self.pagos = Array.isArray(data.pagos) ? data.pagos : []
           self.cargando = false
           self.$emit('cargado', self.pagos.length)
         })
         .catch(function (error) {
+          if (self.desmontado || pedido !== self.pedido_actual) {
+            return
+          }
           self.cargando = false
-          self.error_carga = resolve_error_message(error)
+          // 404/405: el Admin se despliega escalonado y la ruta puede no estar todavía; no es una falla permanente.
+          const status = error && error.response && error.response.status
+          self.error_carga = status === 404 || status === 405
+            ? 'Esta lista todavía no está disponible: el sistema se está actualizando. Probá de nuevo en unos minutos.'
+            : resolve_error_message(error)
         })
+    },
+    /**
+     * Señal para el padre (vía `ref`): vuelve a pedir el listado, p. ej. cuando una factura del período se autorizó.
+     */
+    recargar() {
+      this.cargar()
     },
     empezar_observar(pago) {
       this.observando_id = pago.id
