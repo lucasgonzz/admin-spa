@@ -304,11 +304,17 @@ export default {
       return productos_de_venta(this.venta, this.productos)
     },
     /**
-     * Cuotas de la venta (arreglo vacío si no trae).
+     * Cuotas de la venta (arreglo vacío si no trae), numeradas desde 1 dentro de esta venta.
+     * Son copias superficiales: `numero` es el rótulo visible (posición + 1) y `numero_historico`
+     * conserva el número que trae la API (el del cliente). El resto de los datos, incluido el id,
+     * queda igual, y la venta recibida no se modifica.
      * @returns {Array<Object>}
      */
     cuotas() {
-      return Array.isArray(this.venta.cuotas) ? this.venta.cuotas : []
+      const originales = Array.isArray(this.venta.cuotas) ? this.venta.cuotas : []
+      return originales.map(function (cuota, posicion) {
+        return Object.assign({}, cuota, { numero_historico: cuota.numero, numero: posicion + 1 })
+      })
     },
     /**
      * Señas de la venta `[{id, monto, moneda, fecha, nota, origen}]`; vacío si la API no las manda.
