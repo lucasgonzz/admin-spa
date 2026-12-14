@@ -19,6 +19,53 @@ function numero_o_cero(valor) {
 }
 
 /**
+ * Tokens reales de entrada y salida de las imágenes, tal como los manda admin-api en `gasto_del_mes.imagenes`
+ * o en `tokens/resumen.imagenes`. Aparte de `renglon_imagenes` e `imagenes_del_resumen` para no cambiar su forma.
+ * Sin valor informado (API anterior o imagen sin uso) no se agrega la clave: no se inventan ceros.
+ *
+ * @param {Object|null|undefined} origen `gasto_del_mes` o cuerpo de `tokens/resumen`.
+ * @returns {{tokens_entrada?: number, tokens_salida?: number}}
+ */
+export function tokens_reales_imagenes(origen) {
+	const extra = {}
+	const bloque = origen && typeof origen === 'object' ? origen.imagenes : null
+	if (!bloque || typeof bloque !== 'object') {
+		return extra
+	}
+	for (const clave of ['tokens_entrada', 'tokens_salida']) {
+		const crudo = bloque[clave]
+		if (crudo !== null && crudo !== undefined && crudo !== '' && Number.isFinite(Number(crudo))) {
+			extra[clave] = Number(crudo)
+		}
+	}
+	return extra
+}
+
+/**
+ * Texto de los tokens reales de las imágenes: «1.200 tokens de entrada · 4.000 de salida».
+ *
+ * @param {{tokens_entrada?: number, tokens_salida?: number}|null|undefined} bloque Salida de `tokens_reales_imagenes`.
+ * @returns {string} Vacío si no vino ninguno de los dos.
+ */
+export function texto_tokens_imagenes(bloque) {
+	if (!bloque || typeof bloque !== 'object') {
+		return ''
+	}
+	const entrada = Number.isFinite(bloque.tokens_entrada)
+	const salida = Number.isFinite(bloque.tokens_salida)
+	if (entrada && salida) {
+		return bloque.tokens_entrada.toLocaleString('es-AR') + ' tokens de entrada · ' + bloque.tokens_salida.toLocaleString('es-AR') + ' de salida'
+	}
+	if (entrada) {
+		return bloque.tokens_entrada.toLocaleString('es-AR') + ' tokens de entrada'
+	}
+	if (salida) {
+		return bloque.tokens_salida.toLocaleString('es-AR') + ' tokens de salida'
+	}
+	return ''
+}
+
+/**
  * Dólares para mostrar: entre 2 y 4 decimales, para que un costo chico no se vea como cero.
  *
  * @param {number} valor

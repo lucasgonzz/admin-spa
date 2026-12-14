@@ -128,6 +128,9 @@
                 ({{ renglon_imagenes_del_mes.sin_uso_informado }} sin consumo informado, a costo estimado)
               </span>
             </p>
+            <p v-if="texto_tokens_imagenes_del_mes" class="tokens-tabla__nota mt-1 mb-0">
+              Consumo real de imágenes: {{ texto_tokens_imagenes_del_mes }}
+            </p>
 
             <div class="mt-3">
               <p class="mb-1 small text-muted">{{ plan_sync_texto }}</p>
@@ -628,7 +631,7 @@ import { nombre_proveedor, nombre_pensamiento } from '@/utils/ia'
 import ImagePlanCard from './ImagePlanCard.vue'
 import { etiqueta_de_rol } from './tokens/rol_de_persona'
 import { renglon_serper, usd_serper_visible } from './tokens/serper_del_mes'
-import { renglon_imagenes, texto_renglon_imagenes, precio_del_paquete_visible } from './tokens/imagenes_del_mes'
+import { renglon_imagenes, texto_renglon_imagenes, texto_tokens_imagenes, tokens_reales_imagenes, precio_del_paquete_visible } from './tokens/imagenes_del_mes'
 import { nombre_de_proceso, resumen_de_embeddings } from './tokens/procesos_ia'
 
 /**
@@ -892,6 +895,9 @@ export default {
      * Texto del renglón de imágenes («Imágenes generadas este mes: N · US$ X»).
      * @returns {string}
      */
+    texto_tokens_imagenes_del_mes() {
+      return texto_tokens_imagenes(tokens_reales_imagenes(this.gasto_del_mes))
+    },
     texto_imagenes_del_mes() {
       return this.renglon_imagenes_del_mes ? texto_renglon_imagenes(this.renglon_imagenes_del_mes) : ''
     },

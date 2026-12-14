@@ -108,6 +108,7 @@
               <p class="tokens-cifra__rotulo mb-1">Imágenes</p>
               <p class="tokens-cifra__valor mb-0">{{ usd_serper_visible(imagenes.costo_usd) }}</p>
               <p class="tokens-cifra__pie mb-0">{{ numero(imagenes.cantidad) }} imágenes generadas</p>
+              <p v-if="imagenes_tokens_texto" class="tokens-cifra__pie mb-0">{{ imagenes_tokens_texto }}</p>
             </div>
           </div>
         </div>
@@ -484,7 +485,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import { nombre_proveedor } from '@/utils/ia'
 import { usd_serper_visible } from '@/components/client/tokens/serper_del_mes'
-import { imagenes_del_resumen } from '@/components/client/tokens/imagenes_del_mes'
+import { imagenes_del_resumen, texto_tokens_imagenes, tokens_reales_imagenes } from '@/components/client/tokens/imagenes_del_mes'
 import { nombre_de_proceso, resumen_de_embeddings } from '@/components/client/tokens/procesos_ia'
 
 /**
@@ -561,6 +562,7 @@ export default {
        * manda: no se muestra ni la cifra ni la tabla.
        */
       imagenes: null,
+      imagenes_tokens_texto: '',
       atajos: [
         { dias: 7, label: '7 días' },
         { dias: 30, label: '30 días' },
@@ -804,6 +806,7 @@ export default {
           self.serper = cuerpo.serper && typeof cuerpo.serper === 'object' ? cuerpo.serper : null
           // Imágenes: igual criterio que Serper; sin el bloque (admin-api viejo) no se muestra nada.
           self.imagenes = imagenes_del_resumen(cuerpo)
+          self.imagenes_tokens_texto = texto_tokens_imagenes(tokens_reales_imagenes(cuerpo))
           self.loading = false
           self.cargado_alguna_vez = true
         })
