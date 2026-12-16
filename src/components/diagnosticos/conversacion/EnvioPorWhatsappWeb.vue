@@ -34,8 +34,8 @@ import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
 import { copy_text_to_clipboard } from '@/utils/version_notification_clipboard'
 
 /**
- * Tarjeta de un envío por WhatsApp Web dentro del hilo de la conversación (misión diagnostico-whatsapp-auto): el primer
- * contacto automático o un mensaje que Lucas mandó con la ventana de 24 h cerrada. Muestra el estado en palabras, el horario,
+ * Tarjeta de un envío por WhatsApp Web dentro del hilo de la conversación: el primer contacto, la confirmación automática
+ * de la videollamada o un mensaje que Lucas mandó con la ventana de 24 h cerrada. Muestra el estado, el horario,
  * las burbujas y los botones que corresponden al estado: Cancelar (programado), Volver a programar (vencido o fallo) y
  * Copiar texto (vencido, incierto o fallo, para mandarlo a mano). No pide nada: emite `cancelar` y `reprogramar` y el
  * orquestador hace el pedido.
@@ -79,9 +79,16 @@ export default {
       }
       return 'neutro'
     },
-    /** De dónde salió: el guion automático o un mensaje de Lucas. */
+    /** De dónde salió el envío. */
     origen_texto() {
-      return this.envio && this.envio.origen === 'primer_contacto' ? 'Primer contacto automático' : 'Mensaje tuyo por WhatsApp Web'
+      switch (this.envio?.origen) {
+        case 'primer_contacto':
+          return 'Primer contacto automático'
+        case 'confirmacion_reunion':
+          return 'Confirmación automática de videollamada'
+        default:
+          return 'Mensaje tuyo por WhatsApp Web'
+      }
     },
     /** Fecha y hora más relevante: la de envío si salió y, si no, la programada. */
     horario() {
