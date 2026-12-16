@@ -18,7 +18,7 @@
  *   qué", y se vuelve a armar cuando llega el índice.
  *
  * Recorrido de cursos (misión recursos-roadmap-cursos, 08/12/2026): al entrar sin `?v=` no hay video
- * abierto (`actual` en null) y el panel derecho muestra el recorrido, una tarjeta por carpeta. Las carpetas y
+ * abierto (`actual` en null) y el panel derecho muestra el recorrido, una tarjeta por curso introductorio. Las carpetas y
  * las subsecciones arrancan SIEMPRE plegadas (ya no se recuerdan las abiertas): `abiertas` y
  * `secciones_abiertas` sólo cambian por lo que hace la persona en esta visita. La lógica de agrupado, orden y
  * "continuar" vive en `recorrido.js` (pura, con sus pruebas).
@@ -33,7 +33,8 @@
  * preguntas, me gusta) quedan como no-op. El campo es opcional: ausente = sesión normal, así la
  * página anda igual contra un admin-api que todavía no lo manda.
  */
-import { reactive, markRaw } from 'vue'
+import { computed, reactive, markRaw } from 'vue'
+import { build_courses } from './course_catalog'
 import { pedir, hay_sesion, guardar_token, borrar_token, sesion_guardada_es_soporte, cuando_se_pierda_la_sesion } from './api'
 import { crear_buscador } from './buscador'
 import { armar_cursos, clave_de_seccion, orden_del_recorrido, video_al_abrir_curso } from './recorrido'
@@ -102,6 +103,8 @@ export const estado = reactive({
   detalles: {},
   /** Código del video abierto. */
   actual: null,
+  /** Número de curso guiado, incluido el 0. Sin curso, el video sigue el orden de la Bitácora. */
+  course_number: null,
   /** Carpetas desplegadas: { nro: true }. Arranca vacío en cada visita: no se recuerda. */
   abiertas: {},
   /** Subsecciones desplegadas: { 'nro|clave de la sección': true } (ver `clave_de_subseccion`). Arranca vacío. */
@@ -115,6 +118,12 @@ export const estado = reactive({
   /** Texto del toast visible ('' = oculto). */
   toast: '',
 })
+
+/** Selección didáctica sobre el catálogo vigente, compartida por la portada y el reproductor. */
+export const guided_courses = computed(() => build_courses(estado.carpetas, estado.videos))
+
+/** Curso del reproductor, o null al abrir desde la Bitácora, un enlace individual o el buscador. */
+export const active_course = computed(() => guided_courses.value.find(course => course.nro === estado.course_number) || null)
 
 /**
  * Indica si la sesión actual es de solo lectura (soporte con login maestro). Lee estado reactivo,
@@ -349,9 +358,10 @@ export function cerrar_aviso() {
  * resto de los parámetros (utm, etc.) se respeta.
  *
  * @param {string|null} codigo
+ * @param {string|number|null} course Número de curso si se abrió una lección.
  * @returns {void}
  */
-function poner_en_url(codigo) {
+function poner_en_url(codigo, course = estado.course_number) {
   try {
     /** URL actual. */
     const url = new URL(window.location.href)
@@ -359,6 +369,11 @@ function poner_en_url(codigo) {
     url.searchParams.delete('api')
     url.searchParams.delete('t')
     url.searchParams.delete('tema')
+    if (codigo && course != null) {
+      url.searchParams.set('curso', course)
+    } else {
+      url.searchParams.delete('curso')
+    }
     if (codigo) {
       url.searchParams.set('v', codigo)
     } else {
@@ -593,20 +608,22 @@ function armar_buscador() {
  * se ocupa el botón "Continuar" del recorrido.
  *
  * @param {string|null} pedido Código que vino en `?v=`.
+ * @param {string|number|null} course Curso solicitado, se valida al abrir.
  * @returns {void}
  */
-function entrada_inicial(pedido) {
+function entrada_inicial(pedido, course) {
   if (!estado.videos.length) {
     return
   }
   if (pedido && por_codigo[pedido]) {
-    abrir_video(pedido)
+    abrir_video(pedido, course)
     return
   }
   if (pedido) {
     mostrar_toast('Ese video ya no está en el centro. Elegí por dónde seguir.')
   }
   estado.actual = null
+  estado.course_number = null
   poner_en_url(null)
 }
 
@@ -629,9 +646,11 @@ export function iniciar() {
   const link = params.get('t')
   /** Video pedido. */
   const pedido = params.get('v')
+  /** Curso solicitado, si el enlace viene del recorrido. */
+  const course = params.get('curso')
 
   /* El pase y el token salen de la URL antes que nada (§5.1). */
-  poner_en_url(pedido)
+  poner_en_url(pedido, course)
 
   /** Promesa de la entrada, si vino algo para canjear. */
   let entrada = Promise.resolve()
@@ -647,7 +666,7 @@ export function iniciar() {
 
   return Promise.all([cargar_catalogo(), entrada.then(cargar_yo)]).then(function () {
     if (!estado.error_carga) {
-      entrada_inicial(pedido)
+      entrada_inicial(pedido, course)
     }
   })
 }
@@ -660,7 +679,7 @@ export function iniciar() {
 export function reintentar_carga() {
   return cargar_catalogo().then(function () {
     if (!estado.error_carga) {
-      entrada_inicial(estado.actual)
+      entrada_inicial(estado.actual, estado.course_number)
     }
   })
 }
@@ -701,14 +720,20 @@ export function clave_de_subseccion(nro, seccion) {
  * estuviera abierto), deja `?v=` en la URL y baja su detalle (transcripción y preguntas).
  *
  * @param {string} codigo
+ * @param {number|string|null} course Número de curso o null para abrir como tutorial individual.
  * @returns {void}
  */
-export function abrir_video(codigo) {
+export function abrir_video(codigo, course = null) {
   /** Video del catálogo. */
   const v = por_codigo[codigo]
   if (!v) {
     return
   }
+  /** Un enlace al curso solo vale si el video sigue publicado en ese curso. */
+  const selected = course == null ? null : guided_courses.value.find(item =>
+    String(item.nro) === String(course) && item.videos.some(video => video.codigo === codigo)
+  )
+  estado.course_number = selected ? selected.nro : null
   estado.actual = codigo
   estado.cajon = false
   estado.abiertas[v.carpeta] = true
@@ -727,16 +752,18 @@ export function abrir_video(codigo) {
 }
 
 /**
- * Abre un curso del recorrido (una carpeta): lleva al video que corresponde, el que estaba a medias o,
+ * Abre un curso guiado o sigue una carpeta completa de la Bitácora: lleva al video a medias o,
  * si terminó el anterior, el siguiente sin ver; con el curso completo (o sin sesión, que no tiene avance)
  * abre el primero. De paso la lista de la izquierda despliega la carpeta y la subsección de ese video.
  *
- * @param {number} nro Número de la carpeta.
+ * @param {number} nro Número del curso o de la carpeta.
+ * @param {boolean} guided La portada usa la selección didáctica y la Bitácora la carpeta completa.
  * @returns {void}
  */
-export function abrir_curso(nro) {
-  /** Curso de ese número, armado con el orden del recorrido. */
-  const curso = armar_cursos(estado.carpetas, estado.videos).find(function (c) {
+export function abrir_curso(nro, guided = false) {
+  /** Colección de origen, en su propio orden. */
+  const collection = guided ? guided_courses.value : armar_cursos(estado.carpetas, estado.videos)
+  const curso = collection.find(function (c) {
     return c.nro === nro
   })
   if (!curso) {
@@ -755,7 +782,7 @@ export function abrir_curso(nro) {
     }
   )
   if (destino) {
-    abrir_video(destino.codigo)
+    abrir_video(destino.codigo, guided ? nro : null)
   }
 }
 
@@ -768,6 +795,7 @@ export function abrir_curso(nro) {
  */
 export function volver_al_recorrido() {
   estado.actual = null
+  estado.course_number = null
   poner_en_url(null)
 }
 
@@ -779,12 +807,31 @@ export function volver_al_recorrido() {
  * @returns {string|null} null si es el último o si el código no existe.
  */
 export function siguiente_de(codigo) {
+  if (active_course.value) {
+    /** La secuencia guiada continúa por el curso siguiente, sin pasar por tutoriales sueltos. */
+    const lessons = guided_courses.value.flatMap(course => course.videos)
+    const index = lessons.findIndex(video => video.codigo === codigo)
+    return index >= 0 && lessons[index + 1] ? lessons[index + 1].codigo : null
+  }
   if (!orden_cacheado) {
     orden_cacheado = orden_del_recorrido(estado.carpetas, estado.videos)
   }
   /** Posición del video en el recorrido. */
   const i = orden_cacheado.indexOf(codigo)
   return i === -1 || i === orden_cacheado.length - 1 ? null : orden_cacheado[i + 1]
+}
+
+/**
+ * Avanza en el mismo contexto desde el reproductor y desde la encuesta de fin de video.
+ * @returns {void}
+ */
+export function open_next_video() {
+  /** Código siguiente en la secuencia de origen. */
+  const next = siguiente_de(estado.actual)
+  if (!next) return
+  /** Al cruzar de módulo se mantiene el temario del curso de destino. */
+  const target = active_course.value && guided_courses.value.find(course => course.videos.some(video => video.codigo === next))
+  abrir_video(next, target ? target.nro : null)
 }
 
 /**
