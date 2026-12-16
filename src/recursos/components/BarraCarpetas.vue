@@ -1,6 +1,7 @@
 <template>
-  <aside class="barra-lateral" aria-label="Carpetas de videos" :inert="oculta || null">
+  <aside class="barra-lateral" aria-label="Bitácora de videos" :inert="oculta || null">
     <div class="buscar">
+      <h2 class="library-heading">Bitácora <span>{{ estado.videos.length }} videos por módulo</span></h2>
       <input
         ref="entrada"
         v-model="consulta"
@@ -105,6 +106,9 @@
           <!-- Contenido de la carpeta abierta: sus subsecciones (A, B, C…), cada una plegable. Plegada no se dibuja.
                Los videos que no tienen sección van directo, sin cabecera. -->
           <div v-if="c.abierta" class="videos">
+            <button v-if="con_sesion && c.av.pct > 0 && !c.completa" type="button" class="resume-folder" @click="abrir_curso(c.nro)">
+              Continuar en esta carpeta →
+            </button>
             <div
               v-for="g in c.grupos"
               :key="g.clave"
@@ -164,6 +168,7 @@ import {
   fraccion,
   terminado,
   abrir_video,
+  abrir_curso,
   es_solo_lectura,
   alternar_carpeta,
   alternar_seccion,
@@ -198,7 +203,7 @@ const LARGO_DE_PALABRA_A_MEDIAS = 2
  * resultados ordenados por relevancia (`buscador.js`): el título con lo encontrado resaltado, la
  * carpeta y un fragmento de donde aparece. Sin nada escrito, las carpetas quedan como siempre.
  *
- * En ≤ 860 px es el cajón que abre el botón "Carpetas" de la cabecera.
+ * En ≤ 860 px es el cajón que abre el botón "Bitácora" de la cabecera.
  */
 export default {
   name: 'BarraCarpetas',
@@ -488,6 +493,7 @@ export default {
     this.registro.cancelar()
   },
   methods: {
+    abrir_curso,
     mmss: mmss,
     /**
      * Deja a la vista, en la lista, el video que está abierto (si se está dibujando).

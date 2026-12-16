@@ -3,8 +3,9 @@
     <!-- Vuelve a la pantalla del recorrido sin tocar la lista de la izquierda (lo mismo que Escape). Visible en todos los
          anchos: es la salida para el teléfono y las pantallas táctiles, donde no hay tecla Escape. -->
     <button type="button" class="volver-recorrido" title="Volver al recorrido (Esc)" @click="volver">
-      <span aria-hidden="true">←</span> Recorrido
+      <span aria-hidden="true">←</span> Cursos
     </button>
+    <course-lessons v-if="course" :course="course" />
     <div class="reproductor">
       <video
         ref="video"
@@ -32,7 +33,7 @@
         :por_voto="encuesta.por_voto"
         :terminado="hecho"
         @cerrar="encuesta = null"
-        @ver-siguiente="abrir(siguiente.codigo)"
+        @ver-siguiente="open_next_video()"
       />
     </div>
 
@@ -99,7 +100,7 @@
       <!-- Sin sesión: la línea de invitado (§5.1). -->
       <p v-else class="linea-invitado">{{ LINEA_INVITADO }}</p>
 
-      <button v-if="siguiente" type="button" class="siguiente" @click="abrir(siguiente.codigo)">
+      <button v-if="siguiente" type="button" class="siguiente" @click="open_next_video()">
         Siguiente: {{ recortar(siguiente.titulo, 42) }} →
       </button>
     </div>
@@ -139,6 +140,7 @@
 
 <script>
 import IconoEstado from './IconoEstado.vue'
+import CourseLessons from './recorrido/CourseLessons.vue'
 import Encuesta from './Encuesta.vue'
 import Preguntas from './Preguntas.vue'
 import {
@@ -152,6 +154,8 @@ import {
   abrir_video,
   volver_al_recorrido,
   siguiente_de,
+  active_course,
+  open_next_video,
   elegir_velocidad,
   registrar_tramo,
   anotar_posicion,
@@ -175,7 +179,7 @@ import { mmss, numero_de, recortar, LINEA_INVITADO } from '../utiles'
  */
 export default {
   name: 'DetalleVideo',
-  components: { IconoEstado, Encuesta, Preguntas },
+  components: { IconoEstado, Encuesta, Preguntas, CourseLessons },
   props: {
     /** Video del catálogo. */
     video: { type: Object, required: true },
@@ -203,6 +207,10 @@ export default {
     }
   },
   computed: {
+    /** Curso vigente o null si se abrió la Bitácora. @returns {Object|null} */
+    course() {
+      return active_course.value
+    },
     /**
      * true si la sesión es de soporte (solo lectura): se ve el avance, no se guarda nada.
      * @returns {boolean}
@@ -225,7 +233,7 @@ export default {
       return numero_de(this.video.codigo)
     },
     /**
-     * Video siguiente en el orden del recorrido (el de la lista de la izquierda y el de "Continuar"), o null.
+     * Video siguiente en el curso o la Bitácora según el origen, o null.
      * @returns {Object|null}
      */
     siguiente() {
@@ -295,6 +303,7 @@ export default {
     enviar_progreso()
   },
   methods: {
+    open_next_video,
     mmss: mmss,
     recortar: recortar,
     /**
