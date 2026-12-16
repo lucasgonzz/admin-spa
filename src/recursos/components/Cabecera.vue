@@ -14,11 +14,11 @@
     <button
       type="button"
       class="abrir-carpetas"
-      aria-label="Ver carpetas"
+      aria-label="Ver la Bitácora"
       :aria-expanded="estado.cajon ? 'true' : 'false'"
       @click="estado.cajon = !estado.cajon"
     >
-      ☰ Carpetas
+      ☰ Bitácora
     </button>
 
     <!-- Modo soporte (login maestro, solo lectura): se ve el avance del dueño pero la página no guarda
@@ -35,13 +35,13 @@
     <!-- Con sesión: el avance total, en verde. -->
     <div v-if="estado.usuario" class="total">
       <div class="rotulo">
-        <span>Tu avance en el centro</span>
+        <span>Avance en la Bitácora</span>
         <span><b>{{ texto_porcentaje }} %</b> · {{ total.hechos }} de {{ total.n }} videos</span>
       </div>
       <div
         class="barra"
         role="progressbar"
-        aria-label="Tu avance en el centro"
+        aria-label="Avance en la Bitácora"
         aria-valuemin="0"
         aria-valuemax="100"
         :aria-valuenow="Math.round(total.pct * 100)"

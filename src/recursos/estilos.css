@@ -419,3 +419,24 @@ details p { color: var(--suave); margin-top: 10px; white-space: pre-line; }
 	.comentar .avatar { display: none; }
 	.comentar .lado { width: 100%; }
 }
+
+/* La Bitácora reúne todo lo publicado. El recorrido solo cuenta sus propias lecciones. */
+.library-heading { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 17px; }
+.library-heading span { color: var(--suave); font-weight: 400; font-size: 12px; }
+.resume-folder { margin: 8px 12px 4px; font-size: 13px; }
+
+/* El consejo de la lección queda a la vista. El resto del temario se despliega a pedido. */
+.course-lessons { margin: 0 0 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--borde); background: var(--panel); }
+.course-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.course-heading strong { font-size: 17px; line-height: 1.25; }
+.course-heading span, .course-done { color: var(--verde-osc); font-size: 13px; font-weight: 600; }
+.course-lessons p { margin: 6px 0; color: var(--suave); }
+.course-lessons .course-tip { padding: 9px 12px; border-radius: 8px; background: var(--sel); color: var(--texto); }
+.course-lessons summary { cursor: pointer; width: fit-content; font-size: 13px; font-weight: 600; padding: 4px 0; }
+.course-lessons ol { margin: 8px 0 0; padding-left: 24px; }
+.course-lessons li + li { margin-top: 8px; }
+.course-lessons button { display: flex; gap: 6px 12px; align-items: center; width: 100%; text-align: left; flex-wrap: wrap; }
+.course-lessons button[aria-current] { background: var(--sel); border-color: var(--azul); }
+.course-lessons button span:first-child { flex: 1 1 160px; }
+.course-duration { color: var(--suave); font-variant-numeric: tabular-nums; }
+.course-lessons li p { font-size: 13px; margin: 6px 12px 12px; }

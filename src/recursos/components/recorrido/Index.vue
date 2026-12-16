@@ -2,8 +2,8 @@
   <section class="recorrido" aria-labelledby="recorrido-titulo">
     <header class="recorrido-cabecera">
       <!-- Foco de destino al volver al recorrido (Escape o "← Recorrido"): tabindex -1, no entra en el orden de tab. -->
-      <h2 id="recorrido-titulo" ref="titulo" tabindex="-1">Tu recorrido</h2>
-      <p class="recorrido-bajada">Cada carpeta es un curso. Seguí el camino en orden, o abrí el que más te sirva.</p>
+      <h2 id="recorrido-titulo" ref="titulo" tabindex="-1">Cursos para empezar</h2>
+      <p class="recorrido-bajada">Elegí un curso para conocer un módulo paso a paso. Para resolver una tarea puntual, buscá el video en la <strong>Bitácora</strong>.</p>
       <resumen-recorrido
         :con_sesion="con_sesion"
         :vistos="vistos_totales"
@@ -45,12 +45,12 @@
 <script>
 import ResumenRecorrido from './ResumenRecorrido.vue'
 import TarjetaCurso from './TarjetaCurso.vue'
-import { estado, terminado, fraccion, abrir_curso } from '../../estado'
-import { armar_cursos, contar_vistos, curso_en_curso, columnas_para_ancho, serpentina, video_para_continuar } from '../../recorrido'
+import { estado, terminado, fraccion, abrir_curso, guided_courses } from '../../estado'
+import { contar_vistos, curso_en_curso, columnas_para_ancho, serpentina, video_para_continuar } from '../../recorrido'
 
 /**
  * Pantalla del recorrido (misión recursos-roadmap-cursos): se ve en el panel derecho cuando no hay ningún video abierto.
- * Cada carpeta del catálogo es un curso, y los cursos van en serpentina (la fila 1 de izquierda a derecha, la 2 de
+ * Los cursos introductorios van en serpentina (la fila 1 de izquierda a derecha, la 2 de
  * derecha a izquierda…) unidos por flechas que se pintan de verde cuando el curso de origen está completo.
  *
  * Es el orquestador: calcula el avance de cada curso con las funciones puras de `recorrido.js` y se lo pasa a
@@ -81,14 +81,17 @@ export default {
      * @returns {Array<Object>}
      */
     cursos() {
-      return armar_cursos(this.estado.carpetas, this.estado.videos)
+      return guided_courses.value
     },
     /**
-     * Número del curso en curso (el primero no completo), o null si no hay sesión o ya están todos completos.
+     * Número del curso con una lección a medias o del primero no completo, o null si no hay sesión o ya están todos completos.
      * @returns {number|null}
      */
     nro_en_curso() {
-      return this.con_sesion ? curso_en_curso(this.cursos, this.es_terminado) : null
+      if (!this.con_sesion) return null
+      /** Primero se ofrece retomar un video a medias, incluso si se empezó por otro módulo. */
+      const started = this.cursos.find(course => course.videos.some(video => !this.es_terminado(video) && this.es_empezado(video)))
+      return started ? started.nro : curso_en_curso(this.cursos, this.es_terminado)
     },
     /**
      * Cada curso con su avance y su situación (`completo`, `en_curso`, `empezado`, `pendiente`, `neutro`).
@@ -138,7 +141,7 @@ export default {
       return serpentina(this.cursos_con_avance.length, this.columnas)
     },
     /**
-     * Videos terminados en todo el centro.
+     * Videos terminados en los cursos.
      * @returns {number}
      */
     vistos_totales() {
@@ -147,7 +150,7 @@ export default {
       }, 0)
     },
     /**
-     * Videos en todo el centro.
+     * Videos en los cursos.
      * @returns {number}
      */
     videos_totales() {
@@ -156,7 +159,7 @@ export default {
       }, 0)
     },
     /**
-     * Segundos vistos en todo el centro (se suman segundos; recién el resumen los pasa a minutos).
+     * Segundos vistos en los cursos (se suman segundos; recién el resumen los pasa a minutos).
      * @returns {number}
      */
     segundos_vistos_totales() {
@@ -165,7 +168,7 @@ export default {
       }, 0)
     },
     /**
-     * Segundos que duran todos los videos del centro.
+     * Segundos que duran todos los videos de los cursos.
      * @returns {number}
      */
     segundos_totales() {
@@ -227,7 +230,10 @@ export default {
     }
   },
   methods: {
-    abrir_curso: abrir_curso,
+    /** Abre el temario seleccionado en vez de toda la carpeta. @param {number} nro */
+    abrir_curso(nro) {
+      abrir_curso(nro, true)
+    },
     /**
      * Terminado, sólo con sesión (sin sesión no hay avance).
      * @param {Object} v
@@ -297,7 +303,7 @@ export default {
      */
     continuar() {
       if (this.curso_destacado) {
-        abrir_curso(this.curso_destacado.nro)
+        this.abrir_curso(this.curso_destacado.nro)
       }
     },
     /**
