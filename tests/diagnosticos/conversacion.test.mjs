@@ -283,3 +283,16 @@ test('la tarjeta del envío ofrece Cancelar, Volver a programar y Copiar texto y
 	assert.match(fuente, /Copiar texto/)
 	assert.match(fuente, /etiqueta_del_envio/)
 })
+
+test('la tarjeta identifica la confirmación automática de videollamada y conserva los otros orígenes', async function () {
+	const fuente = leer('src/components/diagnosticos/conversacion/EnvioPorWhatsappWeb.vue')
+	const script = fuente.match(/<script>([\s\S]*?)<\/script>/)[1]
+	const ruta_util = new URL('../../src/utils/', import.meta.url).href
+	const modulo = script.replace(/from '@\/utils\/([^']+)'/g, "from '" + ruta_util + "$1.js'")
+	const { default: tarjeta } = await import('data:text/javascript;base64,' + Buffer.from(modulo).toString('base64'))
+	const texto = (origen) => tarjeta.computed.origen_texto.call({ envio: { origen } })
+
+	assert.equal(texto('confirmacion_reunion'), 'Confirmación automática de videollamada')
+	assert.equal(texto('primer_contacto'), 'Primer contacto automático')
+	assert.equal(texto('admin'), 'Mensaje tuyo por WhatsApp Web')
+})
