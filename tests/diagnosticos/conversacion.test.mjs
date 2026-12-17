@@ -263,7 +263,8 @@ test('el compositor usa form-control, el mixin de audio y can_record_audio basad
 	assert.match(fuente, /can_record_audio\s*\(/)
 	assert.match(fuente, /puede_grabar_audio/)
 	assert.match(fuente, /canal_de_envio/)
-	assert.match(fuente, /Sugerir respuesta/)
+	// Misión diagnosticos-conversacion-sugerencia: el botón de pedir sugerencia pasó al header del panel.
+	assert.doesNotMatch(fuente, /Sugerir respuesta/)
 	assert.match(fuente, /conversacion\/enviar|enviar/)
 })
 
