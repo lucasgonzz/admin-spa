@@ -149,3 +149,26 @@ export function mensaje_de_error_del_listado(falla) {
   }
   return null
 }
+
+/**
+ * Texto de la confirmación antes de eliminar un diagnóstico: nombra al contacto y avisa qué pasa (deja de aparecer,
+ * se cancelan los envíos pendientes por WhatsApp y el lead del CRM no se borra).
+ *
+ * @param {{contacto: ({nombre: string, negocio: string}|undefined)}} fila Registro del listado.
+ * @returns {string}
+ */
+export function texto_de_confirmacion_de_eliminar(fila) {
+  /** Contacto del registro (vacío si no viene). */
+  const contacto = (fila && fila.contacto) || {}
+  /** Nombre y negocio sin vacíos. */
+  const nombre = contacto.nombre || ''
+  const negocio = contacto.negocio || ''
+  /** A quién se refiere el texto: «nombre (negocio)», uno solo o «este contacto». */
+  let quien = 'este contacto'
+  if (nombre && negocio) {
+    quien = nombre + ' (' + negocio + ')'
+  } else if (nombre || negocio) {
+    quien = nombre || negocio
+  }
+  return '¿Eliminar el diagnóstico de ' + quien + '? Deja de aparecer en la lista y se cancelan sus envíos pendientes por WhatsApp. El lead del CRM no se borra.'
+}
