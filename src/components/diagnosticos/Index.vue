@@ -27,7 +27,9 @@
       :total="total"
       :por_pagina="por_pagina"
       :cargando="cargando"
+      @abrir="abrir_fila"
       @ver="abrir_detalle"
+      @eliminar="eliminar"
       @paginar="ir_a_pagina"
     />
 
@@ -54,13 +56,13 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import { armar_parametros, mensaje_de_error_del_listado } from '@/utils/diagnosticos'
+import { armar_parametros, mensaje_de_error_del_listado, texto_de_confirmacion_de_eliminar } from '@/utils/diagnosticos'
 import ResumenDeDiagnosticos from './ResumenDeDiagnosticos.vue'
 import FiltrosDeDiagnosticos from './FiltrosDeDiagnosticos.vue'
 import ListaDeDiagnosticos from './ListaDeDiagnosticos.vue'
 import DetalleDelDiagnostico from './DetalleDelDiagnostico.vue'
 import ConversacionDelDiagnostico from './conversacion/Index.vue'
-import { cuestionario_del_query } from '@/utils/conversacion_diagnostico'
+import { accion_al_tocar_la_fila, cuestionario_del_query } from '@/utils/conversacion_diagnostico'
 
 /**
  * Orquestador del módulo «Diagnósticos web» (misión diagnosticos-admin, 10/12/2026). Guarda el estado
@@ -107,6 +109,8 @@ export default {
       conversacion_elegida: null,
       /** Id pedido por `?conversacion=` que espera la primera respuesta del listado para saber si se puede abrir. */
       conversacion_pendiente: null,
+      /** Id del diagnóstico que se está eliminando (null si ninguno): evita el doble clic. */
+      eliminando: null,
     }
   },
   watch: {
@@ -227,6 +231,48 @@ export default {
       const query = Object.assign({}, this.$route.query)
       delete query.conversacion
       this.$router.replace({ path: this.$route.path, query: query })
+    },
+    /**
+     * Tocar una fila: abre la conversación de WhatsApp si el admin tiene acceso y, si no, el detalle de siempre.
+     *
+     * @param {Object} fila Registro del listado.
+     */
+    abrir_fila(fila) {
+      if (accion_al_tocar_la_fila(this.conversacion_habilitada) === 'conversacion') {
+        this.abrir_conversacion(fila)
+      } else {
+        this.abrir_detalle(fila)
+      }
+    },
+    /**
+     * Elimina un diagnóstico (borrado lógico en la API) después de confirmar. Si el panel o el detalle abiertos son de ese
+     * diagnóstico se cierran, y la lista se recarga. Un error se muestra en la alerta roja del módulo.
+     *
+     * @param {Object} fila Registro del listado.
+     */
+    eliminar(fila) {
+      const self = this
+      if (this.eliminando !== null || !window.confirm(texto_de_confirmacion_de_eliminar(fila))) {
+        return
+      }
+      this.eliminando = fila.id
+      this.error = ''
+      api.delete('cuestionarios/' + fila.id, { silent_error: true })
+        .then(function () {
+          self.eliminando = null
+          if (self.conversacion_elegida && self.conversacion_elegida.id === fila.id) {
+            self.conversacion_elegida = null
+            self.limpiar_query_de_la_conversacion()
+          }
+          if (self.elegido && self.elegido.id === fila.id) {
+            self.detalle_abierto = false
+          }
+          self.cargar()
+        })
+        .catch(function (falla) {
+          self.eliminando = null
+          self.error = resolve_error_message(falla)
+        })
     },
     /**
      * Abre el detalle de un registro.
