@@ -20,7 +20,6 @@
     <template v-else-if="sugerencia && sugerencia.estado === 'lista'">
       <label class="conv-sugerencia__titulo" :for="id_del_campo">
         Respuesta sugerida
-        <span v-if="sugerencia.origen === 'automatica'" class="conv-sugerencia__origen">armada sola al llegar el mensaje</span>
       </label>
       <p v-if="sugerencia.razonamiento" class="conv-sugerencia__razon">{{ sugerencia.razonamiento }}</p>
 
