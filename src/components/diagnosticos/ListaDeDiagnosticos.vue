@@ -23,7 +23,7 @@
             class="diagnosticos-lista__fila"
             tabindex="0"
             @click="$emit('abrir', fila)"
-            @keydown.enter="$emit('abrir', fila)"
+            @keydown.enter.self="$emit('abrir', fila)"
           >
             <td class="text-nowrap small">{{ fecha(fila) }}</td>
             <td>
@@ -40,7 +40,7 @@
             <td class="small">{{ texto_reunion(fila) || '—' }}</td>
             <td class="small">{{ texto_del_lead(fila.lead) }}</td>
             <td class="text-end text-nowrap">
-              <button type="button" class="btn btn-outline-primary btn-sm" @click.stop="$emit('ver', fila)">Ver respuestas</button>
+              <button type="button" class="btn btn-outline-primary btn-sm" @click.stop="$emit('ver', fila)" @keydown.enter.stop>Ver respuestas</button>
               <a
                 v-if="enlace(fila)"
                 class="btn btn-success btn-sm ms-1"
@@ -48,14 +48,16 @@
                 target="_blank"
                 rel="noopener"
                 @click.stop
+                @keydown.enter.stop
               >WhatsApp</a>
-              <router-link v-if="ficha(fila)" class="btn btn-outline-secondary btn-sm ms-1" :to="ficha(fila)" @click.stop>Ficha</router-link>
+              <router-link v-if="ficha(fila)" class="btn btn-outline-secondary btn-sm ms-1" :to="ficha(fila)" @click.stop @keydown.enter.stop>Ficha</router-link>
               <button
                 type="button"
                 class="btn btn-outline-danger btn-sm ms-1"
                 title="Eliminar diagnóstico"
                 aria-label="Eliminar diagnóstico"
                 @click.stop="$emit('eliminar', fila)"
+                @keydown.enter.stop
               ><i class="bi bi-trash" aria-hidden="true" /></button>
             </td>
           </tr>
@@ -65,7 +67,11 @@
 
     <!-- Teléfono y tablet (< 992 px): una tarjeta por registro con lo mismo apilado. -->
     <div v-if="cuestionarios.length" class="d-lg-none">
-      <div v-for="fila in cuestionarios" :key="fila.id" class="card mb-2 diagnosticos-lista__fila" @click="$emit('abrir', fila)">
+      <div v-for="fila in cuestionarios" :key="fila.id" class="card mb-2 diagnosticos-lista__fila"
+        tabindex="0"
+        @click="$emit('abrir', fila)"
+        @keydown.enter.self="$emit('abrir', fila)"
+      >
         <div class="card-body py-2 px-3">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span class="diagnosticos-badge" :class="clase_del_resultado(fila.resultado)">{{ fila.resultado_label || fila.resultado }}</span>
@@ -80,7 +86,7 @@
           <div v-if="texto_reunion(fila)" class="small">{{ texto_reunion(fila) }}</div>
           <div class="small text-muted">{{ texto_del_lead(fila.lead) }}</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
-            <button type="button" class="btn btn-outline-primary diagnosticos-lista__accion" @click.stop="$emit('ver', fila)">Ver respuestas</button>
+            <button type="button" class="btn btn-outline-primary diagnosticos-lista__accion" @click.stop="$emit('ver', fila)" @keydown.enter.stop>Ver respuestas</button>
             <a
               v-if="enlace(fila)"
               class="btn btn-success diagnosticos-lista__accion"
@@ -88,14 +94,16 @@
               target="_blank"
               rel="noopener"
               @click.stop
+              @keydown.enter.stop
             >WhatsApp</a>
-            <router-link v-if="ficha(fila)" class="btn btn-outline-secondary diagnosticos-lista__accion" :to="ficha(fila)" @click.stop>Ficha</router-link>
+            <router-link v-if="ficha(fila)" class="btn btn-outline-secondary diagnosticos-lista__accion" :to="ficha(fila)" @click.stop @keydown.enter.stop>Ficha</router-link>
             <button
               type="button"
               class="btn btn-outline-danger diagnosticos-lista__accion"
               title="Eliminar diagnóstico"
               aria-label="Eliminar diagnóstico"
               @click.stop="$emit('eliminar', fila)"
+                @keydown.enter.stop
             ><i class="bi bi-trash" aria-hidden="true" /></button>
           </div>
         </div>
@@ -123,7 +131,7 @@ import { marcas_de_whatsapp } from '@/utils/conversacion_diagnostico'
 /**
  * Lista de diagnósticos: tabla en escritorio y tarjetas en teléfono/tablet. No pide nada: recibe la página
  * ya cargada y emite `abrir` (tocar la fila: la conversación de WhatsApp), `ver` (abrir el detalle), `eliminar` y `paginar` (cambiar de página).
- * Los botones y enlaces de la fila frenan el clic (`.stop`) para no abrir la conversación.
+ * Los botones y enlaces de la fila frenan el clic y el Enter (`.stop`) para no abrir la conversación; la fila sólo abre con Enter si el foco está en ella (`.self`).
  */
 export default {
   name: 'ListaDeDiagnosticos',

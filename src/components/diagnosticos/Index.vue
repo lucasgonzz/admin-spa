@@ -272,6 +272,10 @@ export default {
         .catch(function (falla) {
           self.eliminando = null
           self.error = resolve_error_message(falla)
+          // 404: ya se eliminó desde otra pestaña; se recarga para que la fila desaparezca.
+          if (falla && falla.response && falla.response.status === 404) {
+            self.cargar()
+          }
         })
     },
     /**
