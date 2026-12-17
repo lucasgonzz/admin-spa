@@ -14,6 +14,8 @@
         <div class="pl-conv-panel__title-row">
           <h6 class="pl-conv-panel__title">{{ title }}</h6>
           <router-link v-if="link" :to="link.route" class="pl-conv-panel__link" @click="$emit('close')">{{ link.texto }}</router-link>
+          <!-- Acciones opcionales del consumidor (p. ej. «Pedir sugerencia» en Diagnósticos). Sin contenido no pinta nada. -->
+          <slot name="acciones_del_encabezado" />
           <button type="button" class="btn-close" aria-label="Cerrar" @click="$emit('close')"></button>
         </div>
         <div v-if="!con_fuente_propia" ref="tabs_el" class="pl-conv-panel__tabs" role="tablist">

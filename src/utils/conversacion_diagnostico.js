@@ -305,3 +305,14 @@ export function url_de_la_conversacion(id) {
 export function texto_para_copiar(envio) {
   return envio && Array.isArray(envio.burbujas) ? envio.burbujas.join('\n\n') : ''
 }
+
+/**
+ * Qué abre tocar una fila de la lista de Diagnósticos: la conversación de WhatsApp si el admin tiene acceso
+ * (el listado lo informa con `conversacion_habilitada === true`) y, si no, el detalle de siempre.
+ *
+ * @param {*} conversacion_habilitada Valor de `conversacion_habilitada` del listado.
+ * @returns {'conversacion'|'detalle'}
+ */
+export function accion_al_tocar_la_fila(conversacion_habilitada) {
+  return conversacion_habilitada === true ? 'conversacion' : 'detalle'
+}

@@ -13,6 +13,23 @@
     @close="$emit('cerrar')"
     @cargado="al_cargar"
   >
+    <!-- Pedir la sugerencia es siempre a mano: no se arma sola cuando entra un mensaje. -->
+    <template #acciones_del_encabezado>
+      <button
+        type="button"
+        class="btn btn-outline-primary btn-sm conv-diag__pedir"
+        :disabled="sugiriendo || enviando"
+        title="Pedir sugerencia"
+        aria-label="Pedir sugerencia"
+        @click="sugerir"
+      >
+        <span v-if="sugiriendo" class="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
+        <i v-else class="bi bi-stars" aria-hidden="true" />
+        <span class="conv-diag__pedir-largo">{{ sugiriendo ? 'Generando…' : 'Pedir sugerencia' }}</span>
+        <span class="conv-diag__pedir-corto">{{ sugiriendo ? '…' : 'Sugerir' }}</span>
+      </button>
+    </template>
+
     <template #final_del_hilo>
       <div v-if="envios.length" class="conv-diag__envios">
         <envio-por-whatsapp-web
@@ -48,11 +65,9 @@
           :ventana="ventana"
           :worker="worker"
           :enviando="enviando"
-          :sugiriendo="sugiriendo"
           :error="error_de_envio_del_composer"
           @enviar="enviar_desde_composer"
           @audio="enviar_audio"
-          @sugerir="sugerir"
         />
       </div>
     </template>
@@ -390,6 +405,25 @@ export default {
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--color-bg-primary, #fff);
+}
+/* Botón del header: no se encoge y, en teléfono angosto, el texto se acorta a «Sugerir». */
+.conv-diag__pedir {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.conv-diag__pedir-corto {
+  display: none;
+}
+@media (max-width: 399.98px) {
+  .conv-diag__pedir-largo {
+    display: none;
+  }
+  .conv-diag__pedir-corto {
+    display: inline;
+  }
 }
 .conv-diag__aviso,
 .conv-diag__error {

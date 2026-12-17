@@ -24,16 +24,6 @@
     ></textarea>
 
     <div class="conv-composer__acciones">
-      <button
-        type="button"
-        class="btn btn-outline-primary conv-composer__boton"
-        :disabled="enviando || sugiriendo"
-        @click="$emit('sugerir')"
-      >
-        <span v-if="sugiriendo" class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true" />
-        Sugerir respuesta
-      </button>
-
       <!-- Micrófono: sólo con la ventana abierta (el audio no sale por WhatsApp Web). Toque para grabar, otro toque para enviar. -->
       <button
         type="button"
@@ -75,8 +65,9 @@ import { canal_de_envio, hay_burbujas_de_mas, puede_grabar_audio, separar_burbuj
 
 /**
  * Compositor de la conversación de un diagnóstico (misión diagnostico-whatsapp-auto): textarea (una línea en blanco separa
- * un mensaje de otro), «Sugerir respuesta», micrófono y Enviar, más la línea que dice por dónde sale lo que se escribe.
- * No pide nada: emite `enviar` (con las burbujas), `audio` (con el Blob ogg grabado) y `sugerir`, y el orquestador hace los
+ * un mensaje de otro), micrófono y Enviar, más la línea que dice por dónde sale lo que se escribe. La sugerencia ya no se
+ * pide acá: es el botón «Pedir sugerencia» del header del panel (misión diagnosticos-conversacion-sugerencia).
+ * No pide nada: emite `enviar` (con las burbujas) y `audio` (con el Blob ogg grabado), y el orquestador hace los
  * pedidos. El grabador es el mismo mixin que usa la vista de Leads (contrato `on_audio_blob` / `can_record_audio`).
  */
 export default {
@@ -89,12 +80,10 @@ export default {
     worker: { type: Object, default: null },
     /** true mientras se manda un mensaje o un audio. */
     enviando: { type: Boolean, default: false },
-    /** true mientras se arma una sugerencia. */
-    sugiriendo: { type: Boolean, default: false },
     /** Mensaje del último envío fallido ('' si no hubo). */
     error: { type: String, default: '' },
   },
-  emits: ['enviar', 'audio', 'sugerir'],
+  emits: ['enviar', 'audio'],
   data() {
     return {
       /** Texto escrito. */
