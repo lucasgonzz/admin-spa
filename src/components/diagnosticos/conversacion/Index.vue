@@ -189,13 +189,13 @@ export default {
     url() {
       return url_de_la_conversacion(this.cuestionario.id)
     },
-    /** Título del panel: «WhatsApp · <nombre o negocio>». */
+    /** Título del panel: sólo el nombre o negocio del lead (el panel ya es la conversación de WhatsApp; así entra en 390 px junto al calendario). */
     titulo() {
       /** Contacto del listado o, si no está, el de la respuesta del servidor. */
       const contacto = this.cuestionario.contacto || this.contacto_del_servidor || {}
       /** Nombre a mostrar (vacío si no hay ninguno). */
       const nombre = contacto.nombre || contacto.negocio || ''
-      return nombre ? 'WhatsApp · ' + nombre : 'WhatsApp del diagnóstico'
+      return nombre || 'WhatsApp del diagnóstico'
     },
     /** Registro para los botones de marca: el del servidor (siempre al día) o, antes de que llegue, el que se abrió. */
     registro_para_marcar() {
