@@ -52,8 +52,7 @@
       >
         <span v-if="sugiriendo" class="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
         <i v-else class="bi bi-stars" aria-hidden="true" />
-        <span class="conv-diag__pedir-largo">{{ sugiriendo ? 'Generando…' : 'Pedir sugerencia' }}</span>
-        <span class="conv-diag__pedir-corto">{{ sugiriendo ? '…' : 'Sugerir' }}</span>
+        <span class="visually-hidden">{{ sugiriendo ? 'Generando…' : 'Pedir sugerencia' }}</span>
       </button>
     </template>
 
@@ -517,7 +516,7 @@ export default {
   overscroll-behavior: contain;
   background: var(--color-bg-primary, #fff);
 }
-/* Botón del header: no se encoge y el texto va acortado a «Sugerir» para dejarle lugar al título y a la marca. */
+/* Botón del header: no se encoge y es sólo el ícono en todos los anchos (el texto queda como visually-hidden, más title y aria-label) para dejarle lugar al título y a la marca. */
 .conv-diag__pedir {
   flex: 0 0 auto;
   display: inline-flex;
@@ -538,13 +537,6 @@ export default {
   top: 0;
   z-index: 1;
   margin: 0 0 0.5rem;
-}
-/* El encabezado de 440 px lleva además Bueno / No sirve / Tuvo reunión: siempre la versión corta. */
-.conv-diag__pedir-largo {
-  display: none;
-}
-.conv-diag__pedir-corto {
-  display: inline;
 }
 .conv-diag__aviso,
 .conv-diag__error {
