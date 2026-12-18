@@ -13,6 +13,7 @@
     </div>
     <textarea
       v-else
+      ref="caja_de_texto"
       v-model="texto"
       class="form-control"
       rows="3"
@@ -54,6 +55,8 @@
         Enviar
       </button>
     </div>
+    <!-- Recursos para nutrir (landing, Instagram, testimonios): insertan el link en el borrador, nunca lo mandan. -->
+    <recursos-del-compositor class="conv-composer__recursos" @insertar="insertar" />
     <p v-if="!puede_grabar" class="conv-composer__pista">Con la ventana cerrada sólo se puede mandar texto.</p>
     <p v-if="de_mas" class="conv-composer__pista conv-composer__pista--aviso">Sólo se mandan los primeros 6 mensajes.</p>
   </div>
@@ -61,7 +64,8 @@
 
 <script>
 import audio_recorder_button from '@/mixins/audio_recorder_button'
-import { canal_de_envio, hay_burbujas_de_mas, puede_grabar_audio, separar_burbujas } from '@/utils/conversacion_diagnostico'
+import { agregar_al_borrador, canal_de_envio, hay_burbujas_de_mas, puede_grabar_audio, separar_burbujas } from '@/utils/conversacion_diagnostico'
+import RecursosDelCompositor from './RecursosDelCompositor.vue'
 
 /**
  * Compositor de la conversación de un diagnóstico (misión diagnostico-whatsapp-auto): textarea (una línea en blanco separa
@@ -72,6 +76,7 @@ import { canal_de_envio, hay_burbujas_de_mas, puede_grabar_audio, separar_burbuj
  */
 export default {
   name: 'ComposerDeWhatsapp',
+  components: { RecursosDelCompositor },
   mixins: [audio_recorder_button],
   props: {
     /** Ventana de 24 h de la conversación: `{abierta, vence_at}`. */
@@ -124,6 +129,26 @@ export default {
         return
       }
       this.$emit('enviar', this.burbujas)
+    },
+    /**
+     * Agrega un texto (el `titulo\nurl` de un recurso) al final del borrador, en la misma burbuja, y enfoca el textarea con el cursor al final.
+     * NUNCA emite `enviar` ni ningún otro evento: Lucas revisa el borrador y lo manda a mano.
+     *
+     * @param {string} texto Texto a agregar.
+     */
+    insertar(texto) {
+      const self = this
+      if (!texto) {
+        return
+      }
+      this.texto = agregar_al_borrador(this.texto, texto)
+      this.$nextTick(function () {
+        const caja = self.$refs.caja_de_texto
+        if (caja && caja.focus) {
+          caja.focus()
+          caja.setSelectionRange(caja.value.length, caja.value.length)
+        }
+      })
     },
     /** Borra lo escrito: lo llama el orquestador cuando el envío salió bien. */
     limpiar() {
