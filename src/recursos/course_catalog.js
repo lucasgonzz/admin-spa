@@ -16,7 +16,7 @@ const courses = [
     nro: 1,
     nombre: 'Prepará tu Listado',
     goal: 'Acomodá la tabla, cargá un artículo y revisá el precio y el stock de cada depósito.',
-    lessons: ['T1.1', 'T0.14', 'T11.19', 'T1.2', 'T1.3', 'T1.29', 'T1.5', 'T4.2', 'T1.17', 'T1.19', 'T1.45'],
+    lessons: ['T1.1', 'T0.14', 'T11.19', 'T1.2', 'T1.3', 'T1.29', 'T1.5', 'T1.12', 'T4.2', 'T1.17', 'T1.19', 'T1.45'],
     tips: {
       'T1.1': 'Ajustá el tamaño de la tabla cambiando el ancho de las columnas. Dejá a la vista el nombre, el precio y el stock para probar con un artículo.',
       'T0.14': 'En el modo de edición, arrastrá el borde derecho del título de una columna o indicá el ancho en píxeles en Propiedades para mostrar. Tocá Listo para guardar.',
@@ -29,7 +29,7 @@ const courses = [
     nro: 2,
     nombre: 'Hacé tu primera venta',
     goal: 'En la demo, buscá el artículo, elegí la cantidad y el medio de pago y guardá la venta. En ABM podés cambiar el diseño de Vender.',
-    lessons: ['T2.2', 'T2.3', 'T2.13', 'T2.17', 'T2.30', 'T2.49', 'T11.28'],
+    lessons: ['T2.2', 'T2.1', 'T2.3', 'T2.13', 'T2.17', 'T2.25', 'T2.30', 'T2.31', 'T2.33', 'T2.49', 'T11.28'],
     tips: {
       'T2.49': 'En ABM → Ventas → Diseños de Vender, compará las opciones. El diseño que elijas se aplica a todo el negocio.',
       'T11.28': 'Para facturar con tu propio punto de venta, contactá a Soporte. El equipo te guía en la delegación ante ARCA, instala los certificados y verifica la conexión antes de que emitas facturas reales.',
@@ -39,25 +39,25 @@ const courses = [
     nro: 3,
     nombre: 'Encontrá e imprimí tus ventas',
     goal: 'Buscá la venta de hoy y elegí qué comprobante imprimir. En Diseño de PDF podés personalizar las columnas, el encabezado y el pie.',
-    lessons: ['T3.1', 'T3.20', 'T11.39', 'T11.40'],
+    lessons: ['T3.1', 'T3.7', 'T3.20', 'T11.39', 'T11.40'],
   },
   {
     nro: 4,
     nombre: 'Seguí el saldo de un cliente',
     goal: 'Abrí la ficha de un cliente y revisá cómo cambia el saldo de su cuenta corriente cuando paga.',
-    lessons: ['T4.1', 'T4.3', 'T4.8', 'T4.10'],
+    lessons: ['T4.1', 'T4.9', 'T4.8', 'T4.10'],
   },
   {
     nro: 5,
     nombre: 'Registrá una compra',
     goal: 'Elegí un proveedor y revisá qué pasa con el stock y los precios cuando recibís mercadería.',
-    lessons: ['T5.1', 'T5.8', 'T5.9', 'T5.11'],
+    lessons: ['T5.1', 'T5.8', 'T5.9', 'T5.10', 'T5.11'],
   },
   {
     nro: 6,
     nombre: 'Controlá las cajas del día',
     goal: 'Identificá a qué caja llegó el cobro de tu venta y de dónde sale el dinero de un gasto.',
-    lessons: ['T6.1', 'T6.6', 'T6.16'],
+    lessons: ['T6.1', 'T6.3', 'T6.6', 'T6.16', 'T6.20'],
   },
   {
     nro: 7,
@@ -69,13 +69,13 @@ const courses = [
     nro: 8,
     nombre: 'Probá los agentes',
     goal: 'Abrí una conversación, preguntá por las ventas del día y revisá cómo confirmar o cancelar una acción.',
-    lessons: ['T8.1', 'T8.9', 'T8.10', 'T8.12'],
+    lessons: ['T8.1', 'T8.9', 'T8.10', 'T8.12', 'T8.22'],
   },
   {
     nro: 9,
     nombre: 'Prepará tu tienda online',
     goal: 'Mirá qué artículos de tu catálogo puede ver un comprador y cómo se muestra cada producto.',
-    lessons: ['T9.1', 'T9.2', 'T9.3', 'T9.4'],
+    lessons: ['T9.1', 'T9.2', 'T9.3', 'T9.4', 'T9.19'],
   },
   {
     nro: 10,
