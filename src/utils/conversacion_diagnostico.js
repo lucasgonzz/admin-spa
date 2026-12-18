@@ -403,6 +403,26 @@ export function agregar_al_borrador(borrador, texto) {
 }
 
 /**
+ * Borrador que queda después de un envío exitoso. Si mientras el envío estaba en vuelo se agregó algo (un recurso insertado),
+ * eso no se pierde: queda sólo lo agregado, sin los saltos de línea iniciales. Si el borrador ya no empieza con lo enviado
+ * (se editó), no se toca. Sin texto enviado registrado (por ejemplo un audio) se vacía, como siempre.
+ *
+ * @param {string|null|undefined} borrador Borrador actual del compositor.
+ * @param {string|null|undefined} enviado Texto del borrador al empezar el envío.
+ * @returns {string} Borrador nuevo.
+ */
+export function borrador_tras_envio(borrador, enviado) {
+  const actual = typeof borrador === 'string' ? borrador : ''
+  if (typeof enviado !== 'string' || enviado === '') {
+    return ''
+  }
+  if (actual.indexOf(enviado) === 0) {
+    return actual.slice(enviado.length).replace(/^[\r\n]+/, '')
+  }
+  return actual
+}
+
+/**
  * Revisa la lista de recursos con las mismas reglas que la API, para avisar antes de guardar.
  *
  * @param {Array<{titulo: string, url: string, tipo: string}>} recursos Lista editada.
@@ -421,6 +441,10 @@ export function errores_de_recursos(recursos) {
     const url = String((recurso && recurso.url) || '').trim()
     if (titulo === '' || titulo.length > LIMITES_DE_RECURSOS.titulo) {
       errores.push('Recurso ' + numero + ': el título va de 1 a ' + LIMITES_DE_RECURSOS.titulo + ' caracteres.')
+    }
+    // El título se inserta como `titulo\nurl`: un salto propio rompería el formato (la API lo rechaza igual).
+    if (/[\r\n]/.test(titulo)) {
+      errores.push('Recurso ' + numero + ': el título no puede tener saltos de línea.')
     }
     if (url.indexOf('https://') !== 0 || url.length > LIMITES_DE_RECURSOS.url) {
       errores.push('Recurso ' + numero + ': la url tiene que empezar con https:// y tener hasta ' + LIMITES_DE_RECURSOS.url + ' caracteres.')

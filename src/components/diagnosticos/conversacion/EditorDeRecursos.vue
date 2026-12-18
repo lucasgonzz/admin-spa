@@ -167,6 +167,12 @@ export default {
   max-height: 60vh;
   overflow-y: auto;
 }
+/* En teléfono el botón flotante verde global (abajo a la izquierda) taparía «Guardar»: se deja aire al final del editor. */
+@media (max-width: 575.98px) {
+  .conv-editor {
+    padding-bottom: 4.5rem !important;
+  }
+}
 /* Botones de 44 px de alto en teléfono para que se toquen con el dedo. */
 @media (max-width: 767.98px) {
   .conv-editor__boton {

@@ -64,7 +64,7 @@
 
 <script>
 import audio_recorder_button from '@/mixins/audio_recorder_button'
-import { agregar_al_borrador, canal_de_envio, hay_burbujas_de_mas, puede_grabar_audio, separar_burbujas } from '@/utils/conversacion_diagnostico'
+import { agregar_al_borrador, borrador_tras_envio, canal_de_envio, hay_burbujas_de_mas, puede_grabar_audio, separar_burbujas } from '@/utils/conversacion_diagnostico'
 import RecursosDelCompositor from './RecursosDelCompositor.vue'
 
 /**
@@ -93,6 +93,8 @@ export default {
     return {
       /** Texto escrito. */
       texto: '',
+      /** Texto del borrador al empezar el último envío (null si no hay): sirve para no borrar lo que se inserte mientras sale. */
+      texto_enviado: null,
       /** Error al grabar (permiso de micrófono, navegador sin soporte…); '' si no hubo. */
       error_de_audio: '',
     }
@@ -128,6 +130,7 @@ export default {
       if (this.enviando || !this.burbujas.length) {
         return
       }
+      this.texto_enviado = this.texto
       this.$emit('enviar', this.burbujas)
     },
     /**
@@ -150,9 +153,10 @@ export default {
         }
       })
     },
-    /** Borra lo escrito: lo llama el orquestador cuando el envío salió bien. */
+    /** Borra lo enviado: lo llama el orquestador cuando el envío salió bien. Conserva lo agregado después de empezar el envío. */
     limpiar() {
-      this.texto = ''
+      this.texto = borrador_tras_envio(this.texto, this.texto_enviado)
+      this.texto_enviado = null
     },
     /**
      * Hook del mixin de audio: no arrancar a grabar con la ventana cerrada ni mientras se manda algo.
@@ -169,6 +173,7 @@ export default {
      */
     on_audio_blob(blob) {
       this.error_de_audio = ''
+      this.texto_enviado = null
       this.$emit('audio', blob)
     },
     /**
