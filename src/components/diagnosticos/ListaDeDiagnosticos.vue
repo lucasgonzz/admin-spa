@@ -31,6 +31,7 @@
               <div class="small text-muted text-break">{{ fila.contacto.negocio || '—' }}</div>
               <span v-if="fila.ensayo" class="badge text-bg-light border">Ensayo</span>
               <span v-for="marca in marcas(fila)" :key="marca" class="badge ms-1" :class="clase_de_la_marca(marca)">{{ marca }}</span>
+              <div v-if="ventana_de_meta(fila)" class="small text-muted mt-1">{{ ventana_de_meta(fila) }}</div>
             </td>
             <td class="text-nowrap small">{{ fila.contacto.whatsapp || '—' }}</td>
             <td>
@@ -40,6 +41,7 @@
             <td class="small">{{ texto_reunion(fila) || '—' }}</td>
             <td class="small">{{ texto_del_lead(fila.lead) }}</td>
             <td class="text-end text-nowrap">
+              <marca-del-diagnostico class="d-inline-block align-middle me-1" :cuestionario="fila" @marcado="$emit('marcado', $event)" />
               <button type="button" class="btn btn-outline-primary btn-sm" @click.stop="$emit('ver', fila)" @keydown.enter.stop>Ver respuestas</button>
               <a
                 v-if="enlace(fila)"
@@ -85,6 +87,8 @@
           <div class="small mt-1">{{ fila.contacto.whatsapp || '—' }}</div>
           <div v-if="texto_reunion(fila)" class="small">{{ texto_reunion(fila) }}</div>
           <div class="small text-muted">{{ texto_del_lead(fila.lead) }}</div>
+          <div v-if="ventana_de_meta(fila)" class="small text-muted">{{ ventana_de_meta(fila) }}</div>
+          <marca-del-diagnostico class="mt-2" :cuestionario="fila" @marcado="$emit('marcado', $event)" />
           <div class="d-flex flex-wrap gap-2 mt-2">
             <button type="button" class="btn btn-outline-primary diagnosticos-lista__accion" @click.stop="$emit('ver', fila)" @keydown.enter.stop>Ver respuestas</button>
             <a
@@ -124,18 +128,21 @@
 <script>
 import ViewPagination from '@/common-vue/components/view/Pagination.vue'
 import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
-import { enlace_de_whatsapp, ruta_de_la_ficha, texto_del_lead } from '@/utils/diagnosticos'
+import { enlace_de_whatsapp, ruta_de_la_ficha, texto_de_la_ventana_de_meta, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
 import { marcas_de_whatsapp } from '@/utils/conversacion_diagnostico'
+import MarcaDelDiagnostico from './MarcaDelDiagnostico.vue'
 
 /**
  * Lista de diagnósticos: tabla en escritorio y tarjetas en teléfono/tablet. No pide nada: recibe la página
- * ya cargada y emite `abrir` (tocar la fila: la conversación de WhatsApp), `ver` (abrir el detalle), `eliminar` y `paginar` (cambiar de página).
+ * ya cargada y emite `abrir` (tocar la fila: la conversación de WhatsApp), `ver` (abrir el detalle), `eliminar`, `paginar` (cambiar de página)
+ * y `marcado` (Lucas marcó Bueno / No sirve: el módulo recarga la lista y los contadores). En «Nuevos» cada fila muestra el resultado de
+ * la pre-calificación (badge + motivo) y cuántos días quedan para avisarle a Meta si resulta ser bueno.
  * Los botones y enlaces de la fila frenan el clic y el Enter (`.stop`) para no abrir la conversación; la fila sólo abre con Enter si el foco está en ella (`.self`).
  */
 export default {
   name: 'ListaDeDiagnosticos',
-  components: { ViewPagination },
+  components: { ViewPagination, MarcaDelDiagnostico },
   props: {
     /** Registros de la página actual (forma de C5 más `lead_id` y `lead`). */
     cuestionarios: { type: Array, default: () => [] },
@@ -150,7 +157,7 @@ export default {
     /** Hay un pedido en vuelo. */
     cargando: { type: Boolean, default: false },
   },
-  emits: ['ver', 'paginar', 'abrir', 'eliminar'],
+  emits: ['ver', 'paginar', 'abrir', 'eliminar', 'marcado'],
   methods: {
     clase_del_resultado,
     texto_del_lead,
@@ -214,6 +221,15 @@ export default {
      */
     ficha(fila) {
       return ruta_de_la_ficha(fila.lead)
+    },
+    /**
+     * Días que quedan para avisarle a Meta que el lead fue bueno («Quedan N días…» / «Fuera de la ventana de Meta»); '' si ya tiene marca.
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string}
+     */
+    ventana_de_meta(fila) {
+      return texto_de_la_ventana_de_meta(fila, new Date())
     },
   },
 }
