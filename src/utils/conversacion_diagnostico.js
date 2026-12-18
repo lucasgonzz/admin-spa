@@ -343,3 +343,21 @@ export function texto_para_copiar(envio) {
 export function accion_al_tocar_la_fila(conversacion_habilitada) {
   return conversacion_habilitada === true ? 'conversacion' : 'detalle'
 }
+
+/**
+ * ¿Hay que descartar de la bandeja de Leads la fila de un chat porque es de un lead del embudo propio del diagnóstico web y la casilla
+ * «Incluir diagnósticos web» está apagada? Lo usa `chat_row_matches_filtros` del store para que el refresco por Pusher (`GET lead/chats/{id}`, que
+ * no filtra) no meta en la lista a ese lead ni sume 1 al total, y para sacarlo si ya estaba.
+ *
+ * Una fila sin la marca (lead común o API vieja) nunca se descarta por esto.
+ *
+ * @param {{incluir_diagnosticos?: boolean}|null|undefined} filtros Filtros de la bandeja (`chats_filtros`).
+ * @param {{es_del_embudo_diagnostico?: boolean}|null|undefined} fila Fila de chat de la API.
+ * @returns {boolean} true = descartar la fila.
+ */
+export function fila_oculta_por_ser_del_diagnostico(filtros, fila) {
+  if (!fila || fila.es_del_embudo_diagnostico !== true) {
+    return false
+  }
+  return !(filtros && filtros.incluir_diagnosticos === true)
+}

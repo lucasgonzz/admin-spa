@@ -2,6 +2,7 @@ import __base_store, { set_global_filter_loading } from '@/common-vue/store/__ba
 import api from '@/utils/axios'
 import { route_string } from '@/utils/route_string'
 import { run_once } from '@/common-vue/helpers/request_cache_helper'
+import { fila_oculta_por_ser_del_diagnostico } from '@/utils/conversacion_diagnostico'
 
 /**
  * Pide los totales de mensajes sin leer y los vuelca al store.
@@ -368,6 +369,7 @@ function chats_status_slugs_expandidos(state) {
  * buscado (`q`) no se evalúa acá: no se puede reproducir del lado del cliente qué devolvería
  * `LIKE %q%` sobre tres columnas, así que con `q` cargado una fila nueva no se inserta (ver
  * `upsert_chat_row`) y una existente no se saca por ese motivo.
+ * Tampoco entra la fila de un lead del diagnóstico web con la casilla «Incluir diagnósticos web» apagada.
  *
  * @param {Object} state Estado del módulo lead (filtros y tarjetas, para expandir los grupos).
  * @param {Object} row
@@ -375,6 +377,10 @@ function chats_status_slugs_expandidos(state) {
  */
 function chat_row_matches_filtros(state, row) {
   if (!row) {
+    return false
+  }
+  /* Lead del embudo propio del diagnóstico con «Incluir diagnósticos web» apagada: no va en la bandeja (el refresco por Pusher trae la fila sin filtrar). */
+  if (fila_oculta_por_ser_del_diagnostico(state.chats_filtros, row)) {
     return false
   }
   const slugs = chats_status_slugs_expandidos(state)
