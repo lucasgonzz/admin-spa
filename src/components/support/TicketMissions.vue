@@ -6,6 +6,9 @@
         <div class="d-flex flex-wrap align-items-center gap-2">
           <strong>{{ mission.mission_type === 'bug' ? 'Correctiva' : 'Funcionalidad' }} #{{ mission.id }}</strong>
           <span class="badge text-bg-light">{{ mission_status_label(mission) }}</span>
+          <span v-if="mission_done_detail(mission)" class="text-muted">{{ mission_done_detail(mission) }}</span>
+          <span v-if="mission_delivery_label(mission)" class="badge"
+            :class="mission.delivery_status === 'verified' ? 'text-bg-success' : 'text-bg-warning'">{{ mission_delivery_label(mission) }}</span>
         </div>
         <div v-if="mission.thread_id" class="support-mission-thread text-muted">
           <span>Conversación: {{ mission.thread_id }}</span>
@@ -19,7 +22,7 @@
 </template>
 
 <script>
-import { mission_status_label } from '@/utils/support_missions'
+import { mission_status_label, mission_done_detail, mission_delivery_label } from '@/utils/support_missions'
 
 export default {
   name: 'TicketMissions',
@@ -34,6 +37,8 @@ export default {
   watch: { 'ticket.id'() { this.copied_id = null; this.copy_error = false } },
   methods: {
     mission_status_label,
+    mission_done_detail,
+    mission_delivery_label,
     copy_thread(mission) {
       this.copy_error = false
       if (!navigator.clipboard) { this.copy_error = true; return }
@@ -49,6 +54,6 @@ export default {
 .support-missions { font-size: 0.8rem; min-width: 0; }
 .support-missions summary { cursor: pointer; width: fit-content; }
 .support-missions-list { max-height: 10rem; overflow-y: auto; margin-top: 0.4rem; }
-.support-mission-row { padding: 0.4rem 0; border-top: 1px solid var(--bs-border-color); }
+.support-mission-row { overflow-wrap: anywhere; padding: 0.4rem 0; border-top: 1px solid var(--bs-border-color); }
 .support-mission-thread { display: flex; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; gap: 0.25rem; }
 </style>
