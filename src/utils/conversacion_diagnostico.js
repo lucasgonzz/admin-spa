@@ -361,3 +361,116 @@ export function fila_oculta_por_ser_del_diagnostico(filtros, fila) {
   }
   return !(filtros && filtros.incluir_diagnosticos === true)
 }
+
+/** Tipos de recurso que acepta la API (misión diagnostico-embudo-propio, U5) con el texto que se muestra. */
+export const TIPOS_DE_RECURSO = [
+  { clave: 'landing', texto: 'Landing' },
+  { clave: 'testimonio', texto: 'Testimonio' },
+  { clave: 'instagram', texto: 'Instagram' },
+  { clave: 'otro', texto: 'Otro' },
+]
+
+/** Límites del catálogo de recursos: los mismos que valida la API (`DiagnosticoRecursosSettings`). */
+export const LIMITES_DE_RECURSOS = { items: 30, titulo: 80, url: 500 }
+
+/**
+ * Texto que se inserta en el borrador al elegir un recurso: el título, un salto de línea y la url (queda en la misma burbuja).
+ *
+ * @param {{titulo: string, url: string}|null|undefined} recurso Ítem del catálogo.
+ * @returns {string} `titulo\nurl` ('' si no hay recurso).
+ */
+export function texto_del_recurso(recurso) {
+  if (!recurso) {
+    return ''
+  }
+  return String(recurso.titulo || '').trim() + '\n' + String(recurso.url || '').trim()
+}
+
+/**
+ * Agrega un texto al final del borrador sin abrir una burbuja nueva: con borrador vacío es el texto solo; con borrador escrito va separado por
+ * UN salto de línea simple (no una línea en blanco, que partiría el mensaje), salvo que el borrador ya termine en salto.
+ *
+ * @param {string|null|undefined} borrador Lo que ya está escrito en el compositor.
+ * @param {string} texto Lo que se agrega.
+ * @returns {string} Borrador nuevo.
+ */
+export function agregar_al_borrador(borrador, texto) {
+  const actual = typeof borrador === 'string' ? borrador : ''
+  if (actual === '') {
+    return texto
+  }
+  return actual + (actual.slice(-1) === '\n' ? '' : '\n') + texto
+}
+
+/**
+ * Borrador que queda después de un envío exitoso. Si mientras el envío estaba en vuelo se agregó algo (un recurso insertado),
+ * eso no se pierde: queda sólo lo agregado, sin los saltos de línea iniciales. Si el borrador ya no empieza con lo enviado
+ * (se editó), no se toca. Sin texto enviado registrado (por ejemplo un audio) se vacía, como siempre.
+ *
+ * @param {string|null|undefined} borrador Borrador actual del compositor.
+ * @param {string|null|undefined} enviado Texto del borrador al empezar el envío.
+ * @returns {string} Borrador nuevo.
+ */
+export function borrador_tras_envio(borrador, enviado) {
+  const actual = typeof borrador === 'string' ? borrador : ''
+  if (typeof enviado !== 'string' || enviado === '') {
+    return ''
+  }
+  if (actual.indexOf(enviado) === 0) {
+    return actual.slice(enviado.length).replace(/^[\r\n]+/, '')
+  }
+  return actual
+}
+
+/**
+ * Revisa la lista de recursos con las mismas reglas que la API, para avisar antes de guardar.
+ *
+ * @param {Array<{titulo: string, url: string, tipo: string}>} recursos Lista editada.
+ * @returns {string[]} Mensajes de error ([] si es válida).
+ */
+export function errores_de_recursos(recursos) {
+  const lista = Array.isArray(recursos) ? recursos : []
+  const errores = []
+  if (lista.length > LIMITES_DE_RECURSOS.items) {
+    errores.push('Como máximo ' + LIMITES_DE_RECURSOS.items + ' recursos.')
+  }
+  const tipos = TIPOS_DE_RECURSO.map(function (tipo) { return tipo.clave })
+  lista.forEach(function (recurso, indice) {
+    const numero = indice + 1
+    const titulo = String((recurso && recurso.titulo) || '').trim()
+    const url = String((recurso && recurso.url) || '').trim()
+    if (titulo === '' || titulo.length > LIMITES_DE_RECURSOS.titulo) {
+      errores.push('Recurso ' + numero + ': el título va de 1 a ' + LIMITES_DE_RECURSOS.titulo + ' caracteres.')
+    }
+    // El título se inserta como `titulo\nurl`: un salto propio rompería el formato (la API lo rechaza igual).
+    if (/[\r\n]/.test(titulo)) {
+      errores.push('Recurso ' + numero + ': el título no puede tener saltos de línea.')
+    }
+    if (url.indexOf('https://') !== 0 || url.length > LIMITES_DE_RECURSOS.url) {
+      errores.push('Recurso ' + numero + ': la url tiene que empezar con https:// y tener hasta ' + LIMITES_DE_RECURSOS.url + ' caracteres.')
+    }
+    if (tipos.indexOf(recurso && recurso.tipo) < 0) {
+      errores.push('Recurso ' + numero + ': elegí un tipo.')
+    }
+  })
+  return errores
+}
+
+/**
+ * Mueve un recurso una posición hacia arriba (-1) o hacia abajo (1) sin tocar la lista original.
+ *
+ * @param {Array} lista Lista de recursos.
+ * @param {number} indice Posición del recurso a mover.
+ * @param {number} sentido -1 sube, 1 baja.
+ * @returns {Array} Lista nueva (igual si el movimiento se pasa del borde).
+ */
+export function mover_recurso(lista, indice, sentido) {
+  const copia = Array.isArray(lista) ? lista.slice() : []
+  const destino = indice + sentido
+  if (indice < 0 || indice >= copia.length || destino < 0 || destino >= copia.length) {
+    return copia
+  }
+  const movido = copia.splice(indice, 1)[0]
+  copia.splice(destino, 0, movido)
+  return copia
+}
