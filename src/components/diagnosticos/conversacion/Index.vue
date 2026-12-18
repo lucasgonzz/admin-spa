@@ -17,6 +17,18 @@
     <template #acciones_del_encabezado>
       <!-- Marca manual y «Tuvo reunión» (sólo íconos para que entren en los 440 px del panel). -->
       <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto con_reunion @marcado="al_marcar" @reunion="al_marcar" />
+      <!-- Fecha de la reunión (U3): abre el formulario debajo del encabezado. -->
+      <button
+        type="button"
+        class="btn btn-outline-secondary btn-sm"
+        :class="{ active: editando_la_fecha }"
+        :aria-pressed="editando_la_fecha ? 'true' : 'false'"
+        title="Fecha de la reunión"
+        aria-label="Fecha de la reunión"
+        @click="editando_la_fecha = !editando_la_fecha"
+      >
+        <i class="bi bi-calendar-event" aria-hidden="true" />
+      </button>
       <button
         type="button"
         class="btn btn-outline-primary btn-sm conv-diag__pedir"
@@ -34,6 +46,10 @@
 
     <!-- Los envíos que no salieron («No se mandó: …») van sólo al inicio de la conversación, no al final. -->
     <template #inicio_del_hilo>
+      <!-- Fecha de la reunión editable a mano: no le manda nada al lead. -->
+      <div v-if="editando_la_fecha" class="conv-diag__fecha">
+        <fecha-de-la-reunion :cuestionario="registro_para_marcar" @guardada="al_guardar_la_fecha" />
+      </div>
       <!-- Qué pasó con Meta al marcar: va acá porque en tablet y teléfono el panel tapa el aviso del módulo. Se puede cerrar. -->
       <div v-if="aviso_de_marca" class="alert alert-info py-2 small d-flex align-items-start justify-content-between gap-2 conv-diag__aviso-marca" role="status">
         <span>{{ aviso_de_marca }}</span>
@@ -103,6 +119,7 @@ import { nuevo_op, op_para_reintento, texto_de_encolado, url_de_la_conversacion 
 import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
 import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
 import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
+import FechaDeLaReunion from '../FechaDeLaReunion.vue'
 import MarcaDelDiagnostico from '../MarcaDelDiagnostico.vue'
 
 /** Cada cuántos milisegundos la conversación abierta vuelve a pedir mensajes nuevos y el estado de los envíos (20 s). */
@@ -119,7 +136,7 @@ const REFRESCO_EN_MS = 20000
  */
 export default {
   name: 'ConversacionDelDiagnostico',
-  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, MarcaDelDiagnostico },
+  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, FechaDeLaReunion, MarcaDelDiagnostico },
   props: {
     /** Registro del listado (al menos `id`; con `contacto` el título lleva el nombre sin esperar la respuesta). */
     cuestionario: { type: Object, required: true },
@@ -127,6 +144,8 @@ export default {
   emits: ['cerrar', 'marcado'],
   data() {
     return {
+      /** Está abierto el formulario de la fecha de la reunión (se abre con el botón del calendario del encabezado). */
+      editando_la_fecha: false,
       /** Mensaje de lo que pasó con Meta en el último cambio de marca ('' si nada); se ve dentro del panel. */
       aviso_de_marca: '',
       /** Registro presentado que informó la última respuesta del servidor (con `marca` y `reunion`); null hasta que llega. */
@@ -232,6 +251,16 @@ export default {
     al_marcar(datos) {
       this.aviso_de_marca = datos && datos.mensaje ? datos.mensaje : ''
       this.$emit('marcado', datos)
+    },
+    /**
+     * Se guardó la fecha de la reunión desde el formulario del encabezado: el formulario ya muestra su propio mensaje (y el aviso del calendario),
+     * así que sólo se le avisa al módulo para que recargue la lista y se vuelve a leer la conversación (trae el registro con la fecha nueva).
+     *
+     * @param {{cuestionario: (Object|null)}} datos Lo que emitió el formulario.
+     */
+    al_guardar_la_fecha(datos) {
+      this.$emit('marcado', { cuestionario: datos ? datos.cuestionario : null, mensaje: '' })
+      this.recargar_panel()
     },
     /** Le pide al panel que vuelva a leer la conversación sin vaciarla ni mostrar errores. */
     recargar_panel() {
@@ -466,6 +495,13 @@ export default {
   align-items: center;
   gap: 0.35rem;
   white-space: nowrap;
+}
+/* Formulario de la fecha de la reunión: una tarjeta suave arriba del hilo. */
+.conv-diag__fecha {
+  margin: 0 0 0.5rem;
+  padding: 0.75rem;
+  background: var(--bs-tertiary-bg, #f8f9fa);
+  border-radius: 0.5rem;
 }
 /* Aviso de Meta: queda pegado arriba del hilo mientras se desplaza. */
 .conv-diag__aviso-marca {
