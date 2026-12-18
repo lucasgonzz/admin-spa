@@ -188,7 +188,9 @@ export default {
           if (datos.cuestionario) {
             self.registro_nuevo = Object.assign({}, self.fila_vigente, datos.cuestionario)
           }
-          self.$emit('reunion', { cuestionario: self.registro_nuevo || self.fila_vigente, meta: datos.meta || null })
+          // El mensaje de Meta de la reunión (o nada si la API manda null / sin_aviso).
+          self.mensaje = texto_de_meta(datos.meta)
+          self.$emit('reunion', { cuestionario: self.registro_nuevo || self.fila_vigente, meta: datos.meta || null, mensaje: self.mensaje })
         })
         .catch(function (falla) {
           self.ocupado = false

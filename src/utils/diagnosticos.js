@@ -30,6 +30,8 @@ const TEXTOS_DE_META_POR_ESTADO = {
   sin_lead: 'Este diagnóstico no tiene lead: no hay a quién informar a Meta.',
   omitido: 'Meta ya no lo puede atribuir al anuncio: el diagnóstico tiene más de 7 días. Quedó marcado como Bueno, pero no se le avisó a Meta.',
   ya_registrado: 'Meta ya tenía la señal de este lead.',
+  // Etapa de la reunión realizada que Meta ya tenía.
+  sin_cambios: 'Meta ya tenía esta etapa del lead: no se manda nada nuevo.',
 }
 
 /** Milisegundos en un día (para contar los días que quedan de la ventana de Meta). */
