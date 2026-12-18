@@ -43,6 +43,10 @@
     <h6 class="mt-3">Fecha de la reunión</h6>
     <fecha-de-la-reunion class="mb-3" :cuestionario="cuestionario" @guardada="$emit('marcado', $event)" />
 
+    <!-- Bot de transcripción de la videollamada (U4): transcribe y resume la reunión. -->
+    <h6 class="mt-3">Grabación de la videollamada</h6>
+    <grabacion-de-la-reunion class="mb-3" :cuestionario="cuestionario" @actualizada="$emit('marcado', $event)" />
+
     <p class="mb-2"><span class="text-muted">Lead:</span> {{ texto_del_lead(cuestionario.lead) }}</p>
     <p class="mb-3 text-break"><span class="text-muted">Atribución:</span> {{ atribucion_texto }}</p>
 
@@ -64,16 +68,17 @@ import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_l
 import { enlace_de_whatsapp, ruta_de_la_ficha, texto_de_la_ventana_de_meta, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
 import FechaDeLaReunion from './FechaDeLaReunion.vue'
+import GrabacionDeLaReunion from './GrabacionDeLaReunion.vue'
 import MarcaDelDiagnostico from './MarcaDelDiagnostico.vue'
 
 /**
  * Detalle de un diagnóstico (dentro del modal): resultado, las respuestas con sus textos legibles (vienen del
  * servidor, no se duplican acá), contacto, reunión, atribución, estado del lead y los botones de WhatsApp y ficha. Arriba lleva la
- * marca manual (Bueno / No sirve), «Tuvo reunión» y la fecha de la reunión editable; al cambiar algo avisa con `marcado` para que el módulo recargue lista y contadores.
+ * marca manual (Bueno / No sirve), «Tuvo reunión», la fecha de la reunión editable y la grabación de la videollamada con el bot; al cambiar algo avisa con `marcado` para que el módulo recargue lista y contadores.
  */
 export default {
   name: 'DetalleDelDiagnostico',
-  components: { FechaDeLaReunion, MarcaDelDiagnostico },
+  components: { FechaDeLaReunion, GrabacionDeLaReunion, MarcaDelDiagnostico },
   props: {
     /** Registro del listado (forma de C5 más `lead_id` y `lead`); null si no hay uno elegido. */
     cuestionario: { type: Object, default: null },

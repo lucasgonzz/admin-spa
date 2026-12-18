@@ -29,6 +29,18 @@
       >
         <i class="bi bi-calendar-event" aria-hidden="true" />
       </button>
+      <!-- Grabación de la videollamada con el bot (U4): abre el panel debajo del encabezado. -->
+      <button
+        type="button"
+        class="btn btn-outline-secondary btn-sm"
+        :class="{ active: viendo_la_grabacion }"
+        :aria-pressed="viendo_la_grabacion ? 'true' : 'false'"
+        title="Grabación de la videollamada"
+        aria-label="Grabación de la videollamada"
+        @click="viendo_la_grabacion = !viendo_la_grabacion"
+      >
+        <i class="bi bi-camera-video" aria-hidden="true" />
+      </button>
       <button
         type="button"
         class="btn btn-outline-primary btn-sm conv-diag__pedir"
@@ -49,6 +61,10 @@
       <!-- Fecha de la reunión editable a mano: no le manda nada al lead. -->
       <div v-if="editando_la_fecha" class="conv-diag__fecha">
         <fecha-de-la-reunion :cuestionario="registro_para_marcar" @guardada="al_guardar_la_fecha" />
+      </div>
+      <!-- Grabación de la videollamada con el bot de Recall (U4). -->
+      <div v-if="viendo_la_grabacion" class="conv-diag__fecha">
+        <grabacion-de-la-reunion :cuestionario="registro_para_marcar" @actualizada="al_actualizar_la_grabacion" />
       </div>
       <!-- Qué pasó con Meta al marcar: va acá porque en tablet y teléfono el panel tapa el aviso del módulo. Se puede cerrar. -->
       <div v-if="aviso_de_marca" class="alert alert-info py-2 small d-flex align-items-start justify-content-between gap-2 conv-diag__aviso-marca" role="status">
@@ -120,6 +136,7 @@ import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
 import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
 import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
 import FechaDeLaReunion from '../FechaDeLaReunion.vue'
+import GrabacionDeLaReunion from '../GrabacionDeLaReunion.vue'
 import MarcaDelDiagnostico from '../MarcaDelDiagnostico.vue'
 
 /** Cada cuántos milisegundos la conversación abierta vuelve a pedir mensajes nuevos y el estado de los envíos (20 s). */
@@ -136,7 +153,7 @@ const REFRESCO_EN_MS = 20000
  */
 export default {
   name: 'ConversacionDelDiagnostico',
-  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, FechaDeLaReunion, MarcaDelDiagnostico },
+  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, FechaDeLaReunion, GrabacionDeLaReunion, MarcaDelDiagnostico },
   props: {
     /** Registro del listado (al menos `id`; con `contacto` el título lleva el nombre sin esperar la respuesta). */
     cuestionario: { type: Object, required: true },
@@ -146,6 +163,8 @@ export default {
     return {
       /** Está abierto el formulario de la fecha de la reunión (se abre con el botón del calendario del encabezado). */
       editando_la_fecha: false,
+      /** Está abierto el panel de la grabación de la videollamada (se abre con el botón de la cámara del encabezado). */
+      viendo_la_grabacion: false,
       /** Mensaje de lo que pasó con Meta en el último cambio de marca ('' si nada); se ve dentro del panel. */
       aviso_de_marca: '',
       /** Registro presentado que informó la última respuesta del servidor (con `marca` y `reunion`); null hasta que llega. */
@@ -261,6 +280,15 @@ export default {
     al_guardar_la_fecha(datos) {
       this.$emit('marcado', { cuestionario: datos ? datos.cuestionario : null, mensaje: '' })
       this.recargar_panel()
+    },
+    /**
+     * Cambió la grabación de la videollamada (se mandó el bot o cambió de estado): sólo se le avisa al módulo para que recargue la lista; el panel de la
+     * grabación ya se actualiza solo.
+     *
+     * @param {{cuestionario: (Object|null)}} datos Lo que emitió el panel.
+     */
+    al_actualizar_la_grabacion(datos) {
+      this.$emit('marcado', { cuestionario: datos ? datos.cuestionario : null, mensaje: '' })
     },
     /** Le pide al panel que vuelva a leer la conversación sin vaciarla ni mostrar errores. */
     recargar_panel() {

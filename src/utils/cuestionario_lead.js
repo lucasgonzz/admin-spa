@@ -130,3 +130,130 @@ export function cuerpo_sin_fecha() {
 export function texto_del_aviso_de_calendario(respuesta) {
   return respuesta && respuesta.aviso_calendario ? String(respuesta.aviso_calendario) : ''
 }
+
+/** Estados de la grabación de la videollamada en los que el bot sigue en curso (el panel se refresca solo). */
+const ESTADOS_DE_GRABACION_EN_CURSO = ['programado', 'en_la_llamada', 'procesando']
+
+/** Hosts de videollamada que acepta la API para mandar el bot (Zoom admite subdominios, como `us02web.zoom.us`). */
+const HOSTS_DE_VIDEOLLAMADA = ['meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com']
+
+/**
+ * Texto, en palabras de todos los días, de en qué está la grabación de la videollamada (misión diagnostico-embudo-propio, U4).
+ *
+ * @param {{estado: string, error: (string|null|undefined)}|null|undefined} grabacion Grabación como la presenta la API.
+ * @returns {string} El texto; '' si no hay grabación o el estado no se conoce (nunca un error).
+ */
+export function texto_del_estado_de_la_grabacion(grabacion) {
+  if (!grabacion) {
+    return ''
+  }
+  if (grabacion.estado === 'programado') {
+    return 'Bot enviado: está por entrar a la videollamada.'
+  }
+  if (grabacion.estado === 'en_la_llamada') {
+    return 'El bot está en la videollamada. Si espera en la sala, admitilo.'
+  }
+  if (grabacion.estado === 'procesando') {
+    return 'La reunión terminó: se está transcribiendo y resumiendo.'
+  }
+  if (grabacion.estado === 'lista') {
+    return 'Transcripción y resumen listos.'
+  }
+  if (grabacion.estado === 'error') {
+    return 'No se pudo grabar: ' + (grabacion.error ? grabacion.error : 'sin detalle.')
+  }
+  return ''
+}
+
+/**
+ * Si la grabación sigue en curso (el bot no terminó ni falló): mientras sea true el panel vuelve a pedirla cada 20 s.
+ *
+ * @param {{estado: string}|null|undefined} grabacion Grabación como la presenta la API.
+ * @returns {boolean}
+ */
+export function grabacion_en_curso(grabacion) {
+  return !!grabacion && ESTADOS_DE_GRABACION_EN_CURSO.indexOf(grabacion.estado) !== -1
+}
+
+/**
+ * La grabación más nueva de un diagnóstico (la de mayor id).
+ *
+ * @param {{grabaciones: (Array|undefined)}|null|undefined} cuestionario Registro del diagnóstico (con `grabaciones`).
+ * @returns {Object|null} La grabación, o null si no hay ninguna.
+ */
+export function ultima_grabacion(cuestionario) {
+  /** Lista de grabaciones del registro (vacía si no trae). */
+  const lista = cuestionario && Array.isArray(cuestionario.grabaciones) ? cuestionario.grabaciones : []
+  /** La más nueva encontrada hasta ahora. */
+  let ultima = null
+  lista.forEach(function (grabacion) {
+    if (ultima === null || Number(grabacion.id) > Number(ultima.id)) {
+      ultima = grabacion
+    }
+  })
+  return ultima
+}
+
+/**
+ * Si un link sirve para mandar el bot: https y un host de Google Meet, Zoom o Teams (el host entero, no un dominio que sólo empieza igual).
+ *
+ * @param {string|null|undefined} link Link escrito o guardado.
+ * @returns {boolean}
+ */
+export function link_de_la_videollamada_valido(link) {
+  /** Link sin espacios. */
+  const texto = String(link || '').trim()
+  /** Partes del link (null si no es una URL). */
+  let url = null
+  try {
+    url = new URL(texto)
+  } catch (error) {
+    return false
+  }
+  if (url.protocol !== 'https:') {
+    return false
+  }
+  /** Host en minúsculas. */
+  const host = url.hostname.toLowerCase()
+  return HOSTS_DE_VIDEOLLAMADA.indexOf(host) !== -1 || host.slice(-8) === '.zoom.us'
+}
+
+/**
+ * Cuerpo del `POST cuestionarios/{id}/grabaciones`: vacío si la reunión ya tiene link y no se pegó otro (la API usa el de la reunión); con el link
+ * pegado si sirve. No arma nada si no hay ningún link que sirva.
+ *
+ * @param {{reunion: ({meet_url: (string|null)}|null)}|null|undefined} cuestionario Registro del diagnóstico.
+ * @param {string|null|undefined} pegado Link que pegó Lucas ('' si no pegó ninguno).
+ * @returns {Object|null} `{}` o `{meet_url}`; null si falta un link o el que se pegó no sirve (el formulario pide corregirlo).
+ */
+export function armar_cuerpo_del_bot(cuestionario, pegado) {
+  if (!cuestionario) {
+    return null
+  }
+  /** Link pegado, recortado. */
+  const link_pegado = String(pegado || '').trim()
+  if (link_pegado !== '') {
+    return link_de_la_videollamada_valido(link_pegado) ? { meet_url: link_pegado } : null
+  }
+  /** Link que ya tiene la reunión del diagnóstico. */
+  const link_de_la_reunion = cuestionario.reunion && cuestionario.reunion.meet_url ? cuestionario.reunion.meet_url : ''
+  return link_de_la_videollamada_valido(link_de_la_reunion) ? {} : null
+}
+
+/**
+ * El resumen de la grabación listo para `CallSummaryPanel`: el resumen que armó la IA más la transcripción (el panel la muestra plegada).
+ *
+ * @param {{resumen: (Object|null), transcripcion: (string|null)}|null|undefined} grabacion Grabación como la presenta la API.
+ * @returns {Object|null} Objeto para el panel; null si no hay ni resumen ni transcripción.
+ */
+export function resumen_con_transcripcion(grabacion) {
+  if (!grabacion) {
+    return null
+  }
+  /** Resumen de la IA (vacío si no hay). */
+  const resumen = grabacion.resumen && typeof grabacion.resumen === 'object' ? Object.assign({}, grabacion.resumen) : {}
+  if (grabacion.transcripcion) {
+    resumen.transcripcion_completa = grabacion.transcripcion
+  }
+  return Object.keys(resumen).length ? resumen : null
+}

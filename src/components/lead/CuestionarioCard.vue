@@ -18,6 +18,10 @@
         {{ reunion_texto }}
         <a v-if="ultimo.reunion && ultimo.reunion.meet_url" :href="ultimo.reunion.meet_url" target="_blank" rel="noopener">Abrir Meet</a>
       </p>
+      <!-- Resumen y transcripción de la videollamada que grabó el bot (U4): sólo con la grabación lista. -->
+      <div v-if="resumen_de_la_videollamada" class="mt-2">
+        <call-summary-panel :call_summary="resumen_de_la_videollamada" />
+      </div>
       <details v-if="anteriores.length || ultimo.atribucion" class="mt-2">
         <summary>Anteriores y atribución</summary>
         <div v-if="ultimo.atribucion" class="text-break mt-1">
@@ -39,7 +43,8 @@
 
 <script>
 import api from '@/utils/axios'
-import { clase_del_resultado, texto_de_la_reunion, ordenar_cuestionarios } from '@/utils/cuestionario_lead'
+import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
+import { clase_del_resultado, texto_de_la_reunion, ordenar_cuestionarios, resumen_con_transcripcion, ultima_grabacion } from '@/utils/cuestionario_lead'
 
 /**
  * Tarjeta «Diagnóstico web» de la ficha del lead: resultado, respuestas y reunión del último cuestionario
@@ -48,6 +53,7 @@ import { clase_del_resultado, texto_de_la_reunion, ordenar_cuestionarios } from 
  */
 export default {
   name: 'LeadCuestionarioCard',
+  components: { CallSummaryPanel },
   props: {
     /** Id del lead del que se piden los cuestionarios. */
     leadId: { type: [Number, String], required: true },
@@ -66,6 +72,12 @@ export default {
     /** Cuestionarios anteriores al último. */
     anteriores() {
       return this.cuestionarios.slice(1)
+    },
+    /** Resumen y transcripción de la última grabación lista del último cuestionario (null si no hay ninguna lista). */
+    resumen_de_la_videollamada() {
+      /** Última grabación del diagnóstico (la lista, no una en curso o fallida). */
+      const grabacion = this.ultimo ? ultima_grabacion({ grabaciones: (this.ultimo.grabaciones || []).filter(function (otra) { return otra.estado === 'lista' }) }) : null
+      return resumen_con_transcripcion(grabacion)
     },
     /** Texto de la reunión del último cuestionario ('' si no pidió). */
     reunion_texto() {
