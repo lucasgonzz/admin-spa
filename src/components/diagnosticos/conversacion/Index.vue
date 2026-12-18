@@ -29,10 +29,11 @@
       >
         <i class="bi bi-calendar-event" aria-hidden="true" />
       </button>
-      <!-- Grabación de la videollamada con el bot (U4): abre el panel debajo del encabezado. -->
+      <!-- Grabación de la videollamada con el bot (U4): abre el panel debajo del encabezado. Por debajo de 576 px no se muestra: quitaba lugar al nombre del lead
+           (en 360 y 390 px quedaba cortado); en teléfono el bot se manda desde el detalle del diagnóstico. -->
       <button
         type="button"
-        class="btn btn-outline-secondary btn-sm"
+        class="btn btn-outline-secondary btn-sm d-none d-sm-inline-flex"
         :class="{ active: viendo_la_grabacion }"
         :aria-pressed="viendo_la_grabacion ? 'true' : 'false'"
         title="Grabación de la videollamada"

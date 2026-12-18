@@ -148,7 +148,13 @@ export function texto_del_estado_de_la_grabacion(grabacion) {
     return ''
   }
   if (grabacion.estado === 'programado') {
-    return 'Bot enviado: está por entrar a la videollamada.'
+    // Con hora de entrada (reunión futura) dice para cuándo; sin ella entra ya.
+    /** Día/mes y hora de Argentina de la entrada del bot ('' si no hay hora). */
+    const entrada = fecha_corta_de_argentina(grabacion.join_at)
+    return entrada ? 'Bot programado: entra a la videollamada el ' + entrada.replace(' ', ' a las ') + '.' : 'Bot enviado: está por entrar a la videollamada.'
+  }
+  if (grabacion.estado === 'cancelado') {
+    return 'Bot cancelado.'
   }
   if (grabacion.estado === 'en_la_llamada') {
     return 'El bot está en la videollamada. Si espera en la sala, admitilo.'
@@ -224,20 +230,29 @@ export function link_de_la_videollamada_valido(link) {
  *
  * @param {{reunion: ({meet_url: (string|null)}|null)}|null|undefined} cuestionario Registro del diagnóstico.
  * @param {string|null|undefined} pegado Link que pegó Lucas ('' si no pegó ninguno).
- * @returns {Object|null} `{}` o `{meet_url}`; null si falta un link o el que se pegó no sirve (el formulario pide corregirlo).
+ * @param {boolean} [ahora] true para «Mandar ahora»: suma `ahora: true` y el bot entra ya.
+ * @returns {Object|null} `{}`, `{meet_url}` (con `ahora: true` si corresponde); null si falta un link o el que se pegó no sirve (el formulario pide corregirlo).
  */
-export function armar_cuerpo_del_bot(cuestionario, pegado) {
+export function armar_cuerpo_del_bot(cuestionario, pegado, ahora) {
   if (!cuestionario) {
     return null
   }
   /** Link pegado, recortado. */
   const link_pegado = String(pegado || '').trim()
+  /** Cuerpo base: con el link pegado si sirve; vacío si se usa el de la reunión; null si no hay ninguno que sirva. */
+  let cuerpo = null
   if (link_pegado !== '') {
-    return link_de_la_videollamada_valido(link_pegado) ? { meet_url: link_pegado } : null
+    cuerpo = link_de_la_videollamada_valido(link_pegado) ? { meet_url: link_pegado } : null
+  } else {
+    /** Link que ya tiene la reunión del diagnóstico. */
+    const link_de_la_reunion = cuestionario.reunion && cuestionario.reunion.meet_url ? cuestionario.reunion.meet_url : ''
+    cuerpo = link_de_la_videollamada_valido(link_de_la_reunion) ? {} : null
   }
-  /** Link que ya tiene la reunión del diagnóstico. */
-  const link_de_la_reunion = cuestionario.reunion && cuestionario.reunion.meet_url ? cuestionario.reunion.meet_url : ''
-  return link_de_la_videollamada_valido(link_de_la_reunion) ? {} : null
+  // «Mandar ahora»: el bot entra ya aunque la reunión sea futura.
+  if (cuerpo !== null && ahora) {
+    cuerpo.ahora = true
+  }
+  return cuerpo
 }
 
 /**
@@ -256,4 +271,93 @@ export function resumen_con_transcripcion(grabacion) {
     resumen.transcripcion_completa = grabacion.transcripcion
   }
   return Object.keys(resumen).length ? resumen : null
+}
+
+/** Minutos de margen: si la reunión empieza dentro de menos que esto, el bot entra ya en vez de programarse (igual que en la API). */
+const MINUTOS_PARA_PROGRAMAR = 10
+
+/**
+ * Día/mes y hora de una fecha de la API en hora de Argentina, sin el año («23/12 15:00»).
+ *
+ * @param {string|null|undefined} valor Fecha de la API (ISO con zona).
+ * @returns {string} El texto; '' si no hay fecha o no se puede leer.
+ */
+export function fecha_corta_de_argentina(valor) {
+  /** Texto `DD/MM/AAAA HH:mm` en hora argentina ('' si no se puede leer). */
+  const texto = valor ? formatear_fecha_argentina(valor) : ''
+  /** Partes del texto anterior. */
+  const partes = /^(\d{2})\/(\d{2})\/\d{4} (\d{2}:\d{2})$/.exec(texto)
+  return partes ? partes[1] + '/' + partes[2] + ' ' + partes[3] : ''
+}
+
+/**
+ * Texto del botón que programa el bot para la hora de la reunión («Programar para la reunión (23/12 15:00)»).
+ *
+ * @param {{inicio: (string|null)}|null|undefined} reunion Bloque `reunion` del registro.
+ * @returns {string} El texto; sin la fecha entre paréntesis si la reunión no tiene inicio.
+ */
+export function texto_del_boton_de_programar(reunion) {
+  /** Fecha corta de la reunión ('' si no hay). */
+  const fecha = reunion ? fecha_corta_de_argentina(reunion.inicio) : ''
+  return fecha ? 'Programar para la reunión (' + fecha + ')' : 'Programar para la reunión'
+}
+
+/**
+ * Si la reunión empieza dentro de más de 10 minutos (entonces el bot se puede programar para su hora).
+ *
+ * @param {{inicio: (string|null)}|null|undefined} reunion Bloque `reunion` del registro.
+ * @param {number} ahora_en_ms Momento actual en milisegundos (se recibe para poder testearlo).
+ * @returns {boolean}
+ */
+export function reunion_es_futura(reunion, ahora_en_ms) {
+  /** Momento de la reunión en milisegundos (NaN si no hay o no se lee). */
+  const inicio = reunion && reunion.inicio ? Date.parse(reunion.inicio) : NaN
+  return !isNaN(inicio) && inicio > ahora_en_ms + MINUTOS_PARA_PROGRAMAR * 60000
+}
+
+/**
+ * Qué botones del bot se ofrecen según la reunión y la última grabación:
+ *  - `programar` y `mandar_ahora`: la reunión es futura y tiene un link que sirve (el bot puede entrar a su hora o ya);
+ *  - `enviar`: el botón de siempre cuando no hay nada que programar;
+ *  - `cancelar`: hay un bot programado que todavía no entró;
+ *  - `sacar`: el bot ya está en la videollamada;
+ *  - con la grabación procesando, o con un bot que entra ya y todavía no confirmó, no se manda otro (la API respondería 409).
+ *
+ * @param {{reunion: (Object|null)}|null|undefined} cuestionario Registro del diagnóstico.
+ * @param {{estado: string, join_at: (string|null|undefined)}|null|undefined} grabacion Última grabación (null si nunca se mandó el bot).
+ * @param {number} ahora_en_ms Momento actual en milisegundos.
+ * @returns {{programar: boolean, mandar_ahora: boolean, enviar: boolean, cancelar: boolean, sacar: boolean}}
+ */
+export function acciones_del_bot(cuestionario, grabacion, ahora_en_ms) {
+  /** Bloque de la reunión del registro. */
+  const reunion = cuestionario ? cuestionario.reunion : null
+  /** La reunión es futura y tiene un link de videollamada que sirve: se puede programar. */
+  const se_puede_programar = reunion_es_futura(reunion, ahora_en_ms) && link_de_la_videollamada_valido(reunion ? reunion.meet_url : '')
+  /** Estado de la última grabación ('' si no hay). */
+  const estado = grabacion ? grabacion.estado : ''
+
+  if (estado === 'en_la_llamada') {
+    return { programar: false, mandar_ahora: false, enviar: false, cancelar: false, sacar: true }
+  }
+  if (estado === 'procesando') {
+    return { programar: false, mandar_ahora: false, enviar: false, cancelar: false, sacar: false }
+  }
+  if (estado === 'programado') {
+    // Con hora de entrada se lo puede reemplazar; sin ella el bot entra ya y sólo se lo puede cancelar.
+    if (!grabacion.join_at) {
+      return { programar: false, mandar_ahora: false, enviar: false, cancelar: true, sacar: false }
+    }
+    return { programar: se_puede_programar, mandar_ahora: se_puede_programar, enviar: !se_puede_programar, cancelar: true, sacar: false }
+  }
+  return { programar: se_puede_programar, mandar_ahora: se_puede_programar, enviar: !se_puede_programar, cancelar: false, sacar: false }
+}
+
+/**
+ * El aviso de la grabación que trae la respuesta de editar la fecha de la reunión («Se canceló el bot programado: mandalo de nuevo para la fecha nueva.»).
+ *
+ * @param {{aviso_grabacion: (string|null|undefined)}|null|undefined} respuesta Cuerpo de la respuesta del PUT.
+ * @returns {string} El aviso, o '' si no hay nada que avisar.
+ */
+export function texto_del_aviso_de_la_grabacion(respuesta) {
+  return respuesta && respuesta.aviso_grabacion ? String(respuesta.aviso_grabacion) : ''
 }
