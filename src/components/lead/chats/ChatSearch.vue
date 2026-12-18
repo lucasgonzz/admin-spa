@@ -1,4 +1,5 @@
 <template>
+  <div class="lead-chat-search-con-casilla">
   <div class="lead-chat-search">
     <i class="bi bi-search lead-chat-search__icon" aria-hidden="true" />
     <input
@@ -24,6 +25,18 @@
       <i class="bi bi-x-lg" aria-hidden="true" />
     </button>
   </div>
+  <!-- Casilla «Incluir diagnósticos web» (misión diagnostico-embudo-propio, U2): los leads que creó el diagnóstico web no se listan en Leads salvo que se tilde. -->
+  <div class="form-check lead-chat-search__casilla">
+    <input
+      id="lead-chat-search-incluir-diagnosticos"
+      :checked="incluir_diagnosticos"
+      type="checkbox"
+      class="form-check-input"
+      @change="on_cambio_de_casilla"
+    />
+    <label class="form-check-label small" for="lead-chat-search-incluir-diagnosticos">Incluir diagnósticos web</label>
+  </div>
+  </div>
 </template>
 
 <script>
@@ -37,6 +50,10 @@
  *
  * `v-model` controlado desde afuera: si el padre resetea el texto (volver a Leads desde el menú),
  * el input lo refleja sin que haya que tocar nada acá.
+ *
+ * Debajo del buscador va la casilla «Incluir diagnósticos web» (misión diagnostico-embudo-propio, U2):
+ * `v-model:incluir_diagnosticos`. Por defecto la bandeja no lista a los leads que creó el diagnóstico web
+ * (su embudo propio es el módulo Diagnósticos); tildada, los incluye.
  */
 export default {
   name: 'LeadChatSearch',
@@ -45,8 +62,10 @@ export default {
     modelValue: { type: String, default: '' },
     /** Espera entre la última tecla y el aviso al padre. */
     debounce_ms: { type: Number, default: 400 },
+    /** Casilla «Incluir diagnósticos web» (v-model:incluir_diagnosticos). */
+    incluir_diagnosticos: { type: Boolean, default: false },
   },
-  emits: ['update:modelValue', 'search'],
+  emits: ['update:modelValue', 'search', 'update:incluir_diagnosticos'],
   data() {
     return {
       /** Copia local de lo tipeado: el v-model se emite recién al vencer el debounce. */
@@ -89,6 +108,13 @@ export default {
       }, this.debounce_ms)
     },
     /**
+     * La casilla «Incluir diagnósticos web» cambió: se avisa al padre con el valor nuevo (él recarga la lista y las tarjetas).
+     * @param {Event} event
+     */
+    on_cambio_de_casilla(event) {
+      this.$emit('update:incluir_diagnosticos', Boolean(event && event.target && event.target.checked))
+    },
+    /**
      * Enter: no espera el debounce.
      */
     disparar_ahora() {
@@ -123,6 +149,17 @@ export default {
 </script>
 
 <style scoped>
+/* Buscador + casilla apilados: la casilla va chica debajo, alineada con la pastilla. */
+.lead-chat-search-con-casilla {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.lead-chat-search__casilla {
+  margin: 0 0 0 0.75rem;
+}
+
 .lead-chat-search {
   position: relative;
   display: flex;

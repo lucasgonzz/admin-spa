@@ -2,6 +2,7 @@ import __base_store, { set_global_filter_loading } from '@/common-vue/store/__ba
 import api from '@/utils/axios'
 import { route_string } from '@/utils/route_string'
 import { run_once } from '@/common-vue/helpers/request_cache_helper'
+import { fila_oculta_por_ser_del_diagnostico } from '@/utils/conversacion_diagnostico'
 
 /**
  * Pide los totales de mensajes sin leer y los vuelca al store.
@@ -368,6 +369,7 @@ function chats_status_slugs_expandidos(state) {
  * buscado (`q`) no se evalúa acá: no se puede reproducir del lado del cliente qué devolvería
  * `LIKE %q%` sobre tres columnas, así que con `q` cargado una fila nueva no se inserta (ver
  * `upsert_chat_row`) y una existente no se saca por ese motivo.
+ * Tampoco entra la fila de un lead del diagnóstico web con la casilla «Incluir diagnósticos web» apagada.
  *
  * @param {Object} state Estado del módulo lead (filtros y tarjetas, para expandir los grupos).
  * @param {Object} row
@@ -375,6 +377,10 @@ function chats_status_slugs_expandidos(state) {
  */
 function chat_row_matches_filtros(state, row) {
   if (!row) {
+    return false
+  }
+  /* Lead del embudo propio del diagnóstico con «Incluir diagnósticos web» apagada: no va en la bandeja (el refresco por Pusher trae la fila sin filtrar). */
+  if (fila_oculta_por_ser_del_diagnostico(state.chats_filtros, row)) {
     return false
   }
   const slugs = chats_status_slugs_expandidos(state)
@@ -474,9 +480,12 @@ export default __base_store({
     chats_meta: { current_page: 1, last_page: 1, per_page: 50, total: 0 },
     /**
      * Filtros vivos de la lista: texto del buscador, estado (slug, o slugs separados por coma
-     * para las tarjetas agrupadas) y "solo atención" (rojo o amarillo).
+     * para las tarjetas agrupadas) y "solo atención" (rojo o amarillo). `incluir_diagnosticos` es la
+     * casilla «Incluir diagnósticos web» (misión diagnostico-embudo-propio, U2): por defecto la
+     * bandeja y las tarjetas NO cuentan a los leads que creó el diagnóstico web (su embudo propio es
+     * el módulo Diagnósticos); tildada, los traen.
      */
-    chats_filtros: { q: '', status: null, solo_atencion: false, solo_sin_responder: false },
+    chats_filtros: { q: '', status: null, solo_atencion: false, solo_sin_responder: false, incluir_diagnosticos: false },
     /** true mientras hay un GET /lead/chats en vuelo (primera página o "cargar más"). */
     loading_chats: false,
     /**
@@ -671,7 +680,7 @@ export default __base_store({
      * Pisa solo las claves que vienen; lo demás queda como estaba.
      *
      * @param {Object} state
-     * @param {{ q?: string, status?: string|Array|null, solo_atencion?: boolean }} filtros
+     * @param {{ q?: string, status?: string|Array|null, solo_atencion?: boolean, incluir_diagnosticos?: boolean }} filtros
      */
     set_chats_filtros(state, filtros) {
       state.chats_filtros = Object.assign({}, state.chats_filtros, filtros || {})
@@ -1680,9 +1689,14 @@ export default __base_store({
      */
     fetch_status_cards(context) {
       const commit = context.commit
+      /* Con la casilla «Incluir diagnósticos web» tildada las tarjetas cuentan también a los leads del diagnóstico (U2). */
+      const params = { version: 2 }
+      if (context.state.chats_filtros && context.state.chats_filtros.incluir_diagnosticos) {
+        params.incluir_diagnosticos = 1
+      }
       commit('set_loading_status_cards', true)
       return api
-        .get('/lead/status-cards', { params: { version: 2 } })
+        .get('/lead/status-cards', { params: params })
         .then(function (res) {
           if (res.data && Array.isArray(res.data.cards)) {
             commit('set_status_cards', res.data.cards)
@@ -1804,6 +1818,9 @@ export default __base_store({
       }
       if (filtros.solo_sin_responder) {
         params.sin_responder = 1
+      }
+      if (filtros.incluir_diagnosticos) {
+        params.incluir_diagnosticos = 1
       }
       chats_request_seq = chats_request_seq + 1
       const mi_seq = chats_request_seq
