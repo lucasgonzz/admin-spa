@@ -15,6 +15,8 @@
   >
     <!-- Pedir la sugerencia es siempre a mano: no se arma sola cuando entra un mensaje. -->
     <template #acciones_del_encabezado>
+      <!-- Marca manual y «Tuvo reunión» (sólo íconos para que entren en los 440 px del panel). -->
+      <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto con_reunion @marcado="$emit('marcado', $event)" @reunion="$emit('marcado', $event)" />
       <button
         type="button"
         class="btn btn-outline-primary btn-sm conv-diag__pedir"
@@ -96,6 +98,7 @@ import { nuevo_op, op_para_reintento, texto_de_encolado, url_de_la_conversacion 
 import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
 import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
 import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
+import MarcaDelDiagnostico from '../MarcaDelDiagnostico.vue'
 
 /** Cada cuántos milisegundos la conversación abierta vuelve a pedir mensajes nuevos y el estado de los envíos (20 s). */
 const REFRESCO_EN_MS = 20000
@@ -111,14 +114,16 @@ const REFRESCO_EN_MS = 20000
  */
 export default {
   name: 'ConversacionDelDiagnostico',
-  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp },
+  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, MarcaDelDiagnostico },
   props: {
     /** Registro del listado (al menos `id`; con `contacto` el título lleva el nombre sin esperar la respuesta). */
     cuestionario: { type: Object, required: true },
   },
-  emits: ['cerrar'],
+  emits: ['cerrar', 'marcado'],
   data() {
     return {
+      /** Registro presentado que informó la última respuesta del servidor (con `marca` y `reunion`); null hasta que llega. */
+      registro_del_servidor: null,
       /** Contacto que informó la última respuesta del servidor (para el título cuando el listado no lo trae). */
       contacto_del_servidor: null,
       /** Ventana de 24 h: `{abierta, vence_at}`. Hasta que llega la respuesta se la considera cerrada. */
@@ -165,6 +170,10 @@ export default {
       /** Nombre a mostrar (vacío si no hay ninguno). */
       const nombre = contacto.nombre || contacto.negocio || ''
       return nombre ? 'WhatsApp · ' + nombre : 'WhatsApp del diagnóstico'
+    },
+    /** Registro para los botones de marca: el del servidor (siempre al día) o, antes de que llegue, el que se abrió. */
+    registro_para_marcar() {
+      return this.registro_del_servidor || this.cuestionario
     },
     /** Todos los envíos por WhatsApp Web en orden: el primer contacto y después los manuales. */
     envios() {
@@ -228,6 +237,7 @@ export default {
       this.envios_web = Array.isArray(cuerpo.envios_web) ? cuerpo.envios_web : []
       this.worker = cuerpo.worker || null
       this.contacto_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.contacto ? cuerpo.cuestionario.contacto : null
+      this.registro_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.id ? cuerpo.cuestionario : null
       // Un pedido de sugerencia en vuelo manda: su respuesta es la que vale; la del refresco se toma sólo si no hay uno.
       if (!this.sugiriendo) {
         this.sugerencia = cuerpo.sugerencia || null
@@ -432,7 +442,7 @@ export default {
   overscroll-behavior: contain;
   background: var(--color-bg-primary, #fff);
 }
-/* Botón del header: no se encoge y, en teléfono angosto, el texto se acorta a «Sugerir». */
+/* Botón del header: no se encoge y el texto va acortado a «Sugerir» para dejarle lugar al título y a la marca. */
 .conv-diag__pedir {
   flex: 0 0 auto;
   display: inline-flex;
@@ -440,16 +450,12 @@ export default {
   gap: 0.35rem;
   white-space: nowrap;
 }
-.conv-diag__pedir-corto {
+/* El encabezado de 440 px lleva además Bueno / No sirve / Tuvo reunión: siempre la versión corta. */
+.conv-diag__pedir-largo {
   display: none;
 }
-@media (max-width: 399.98px) {
-  .conv-diag__pedir-largo {
-    display: none;
-  }
-  .conv-diag__pedir-corto {
-    display: inline;
-  }
+.conv-diag__pedir-corto {
+  display: inline;
 }
 .conv-diag__aviso,
 .conv-diag__error {
