@@ -30,10 +30,24 @@
       </button>
     </template>
 
-    <template #final_del_hilo>
-      <div v-if="envios.length" class="conv-diag__envios">
+    <!-- Los envíos que no salieron («No se mandó: …») van sólo al inicio de la conversación, no al final. -->
+    <template #inicio_del_hilo>
+      <div v-if="envios_omitidos.length" class="conv-diag__envios">
         <envio-por-whatsapp-web
-          v-for="envio in envios"
+          v-for="envio in envios_omitidos"
+          :key="envio.id"
+          :envio="envio"
+          :ocupado="envio_ocupado === envio.id"
+          @cancelar="cambiar_envio($event, 'cancelar')"
+          @reprogramar="cambiar_envio($event, 'reprogramar')"
+        />
+      </div>
+    </template>
+
+    <template #final_del_hilo>
+      <div v-if="envios_del_final.length" class="conv-diag__envios">
+        <envio-por-whatsapp-web
+          v-for="envio in envios_del_final"
           :key="envio.id"
           :envio="envio"
           :ocupado="envio_ocupado === envio.id"
@@ -155,6 +169,18 @@ export default {
     /** Todos los envíos por WhatsApp Web en orden: el primer contacto y después los manuales. */
     envios() {
       return (this.primer_contacto ? [this.primer_contacto] : []).concat(this.envios_web)
+    },
+    /** Envíos que no salieron porque no hacía falta (ya escrito, el lead escribió primero, duplicado): van al inicio. */
+    envios_omitidos() {
+      return this.envios.filter(function (envio) {
+        return typeof envio.estado === 'string' && envio.estado.indexOf('omitido_') === 0
+      })
+    },
+    /** Resto de los envíos: los que salieron o están en camino, al final del hilo. */
+    envios_del_final() {
+      return this.envios.filter(function (envio) {
+        return !(typeof envio.estado === 'string' && envio.estado.indexOf('omitido_') === 0)
+      })
     },
   },
   mounted() {

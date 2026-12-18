@@ -6,7 +6,7 @@
     en teléfono. Esc o × lo cierran antes que la ficha.
 
     Reutilizable (misión diagnostico-whatsapp-auto): con `fuente_url` el panel lee de esa URL en vez de la de la ficha,
-    sin pestañas ni enlace, y ofrece los slots `final_del_hilo` (al final de los mensajes) y `pie` (debajo del cuerpo).
+    sin pestañas ni enlace, y ofrece los slots `inicio_del_hilo` (antes de los mensajes), `final_del_hilo` (al final de los mensajes) y `pie` (debajo del cuerpo).
   -->
   <teleport to="body">
     <aside class="pl-conv-panel" :style="{ zIndex: panel_z_index }" role="dialog" aria-label="Conversación de WhatsApp">
@@ -51,6 +51,9 @@
         <p v-else-if="!mensajes.length" class="pl-conv-panel__state">
           {{ con_fuente_propia ? 'Todavía no hay mensajes en esta conversación.' : 'Sin mensajes en este canal.' }}
         </p>
+
+        <!-- Contenido propio de quien monta el panel, al inicio del hilo (p. ej. el aviso de un envío que no salió). -->
+        <slot v-if="!loading" name="inicio_del_hilo" />
 
         <template v-if="!loading">
           <section v-for="section in message_date_sections" :key="section.key">
