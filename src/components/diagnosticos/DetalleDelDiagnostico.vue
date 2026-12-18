@@ -7,6 +7,17 @@
     </div>
     <p v-if="cuestionario.motivo_label" class="mb-2">{{ cuestionario.motivo_label }}</p>
 
+    <!-- Marca manual (Bueno / No sirve) y «Tuvo reunión»: se muestra acá qué pasó con Meta porque el modal tapa la lista. -->
+    <marca-del-diagnostico
+      class="mb-3"
+      :cuestionario="cuestionario"
+      con_reunion
+      mostrar_mensaje
+      @marcado="$emit('marcado', $event)"
+      @reunion="$emit('marcado', $event)"
+    />
+    <p v-if="ventana_de_meta" class="text-muted mb-2">{{ ventana_de_meta }}</p>
+
     <h6 class="mt-3">Respuestas</h6>
     <ul class="list-unstyled mb-3">
       <li v-for="(item, indice) in cuestionario.respuestas" :key="indice" class="mb-1">
@@ -46,22 +57,25 @@
 
 <script>
 import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
-import { enlace_de_whatsapp, ruta_de_la_ficha, texto_del_lead } from '@/utils/diagnosticos'
+import { enlace_de_whatsapp, ruta_de_la_ficha, texto_de_la_ventana_de_meta, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
+import MarcaDelDiagnostico from './MarcaDelDiagnostico.vue'
 
 /**
  * Detalle de un diagnóstico (dentro del modal): resultado, las respuestas con sus textos legibles (vienen del
- * servidor, no se duplican acá), contacto, reunión, atribución, estado del lead y los botones de WhatsApp y ficha.
+ * servidor, no se duplican acá), contacto, reunión, atribución, estado del lead y los botones de WhatsApp y ficha. Arriba lleva la
+ * marca manual (Bueno / No sirve) y «Tuvo reunión»; al cambiar algo avisa con `marcado` para que el módulo recargue lista y contadores.
  */
 export default {
   name: 'DetalleDelDiagnostico',
+  components: { MarcaDelDiagnostico },
   props: {
     /** Registro del listado (forma de C5 más `lead_id` y `lead`); null si no hay uno elegido. */
     cuestionario: { type: Object, default: null },
     /** true si el admin puede ver la conversación de WhatsApp (viene del listado; sin el campo, no se muestra el botón). */
     conversacion_habilitada: { type: Boolean, default: false },
   },
-  emits: ['cerrar', 'ver_conversacion'],
+  emits: ['cerrar', 'ver_conversacion', 'marcado'],
   computed: {
     /** Fecha del envío en hora argentina. */
     fecha() {
@@ -70,6 +84,10 @@ export default {
     /** Texto de la reunión ('' si no pidió). */
     reunion_texto() {
       return this.cuestionario ? texto_de_la_reunion(this.cuestionario.reunion) : ''
+    },
+    /** Días que quedan para avisarle a Meta que fue bueno ('' si ya tiene marca o no hay fecha). */
+    ventana_de_meta() {
+      return this.cuestionario ? texto_de_la_ventana_de_meta(this.cuestionario, new Date()) : ''
     },
     /** Enlace de WhatsApp ('' si no hay teléfono usable). */
     enlace() {

@@ -15,6 +15,8 @@
   >
     <!-- Pedir la sugerencia es siempre a mano: no se arma sola cuando entra un mensaje. -->
     <template #acciones_del_encabezado>
+      <!-- Marca manual y «Tuvo reunión» (sólo íconos para que entren en los 440 px del panel). -->
+      <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto con_reunion @marcado="al_marcar" @reunion="al_marcar" />
       <button
         type="button"
         class="btn btn-outline-primary btn-sm conv-diag__pedir"
@@ -32,6 +34,11 @@
 
     <!-- Los envíos que no salieron («No se mandó: …») van sólo al inicio de la conversación, no al final. -->
     <template #inicio_del_hilo>
+      <!-- Qué pasó con Meta al marcar: va acá porque en tablet y teléfono el panel tapa el aviso del módulo. Se puede cerrar. -->
+      <div v-if="aviso_de_marca" class="alert alert-info py-2 small d-flex align-items-start justify-content-between gap-2 conv-diag__aviso-marca" role="status">
+        <span>{{ aviso_de_marca }}</span>
+        <button type="button" class="btn-close btn-sm" aria-label="Cerrar aviso" @click="aviso_de_marca = ''"></button>
+      </div>
       <div v-if="envios_omitidos.length" class="conv-diag__envios">
         <envio-por-whatsapp-web
           v-for="envio in envios_omitidos"
@@ -96,6 +103,7 @@ import { nuevo_op, op_para_reintento, texto_de_encolado, url_de_la_conversacion 
 import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
 import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
 import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
+import MarcaDelDiagnostico from '../MarcaDelDiagnostico.vue'
 
 /** Cada cuántos milisegundos la conversación abierta vuelve a pedir mensajes nuevos y el estado de los envíos (20 s). */
 const REFRESCO_EN_MS = 20000
@@ -111,14 +119,18 @@ const REFRESCO_EN_MS = 20000
  */
 export default {
   name: 'ConversacionDelDiagnostico',
-  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp },
+  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, MarcaDelDiagnostico },
   props: {
     /** Registro del listado (al menos `id`; con `contacto` el título lleva el nombre sin esperar la respuesta). */
     cuestionario: { type: Object, required: true },
   },
-  emits: ['cerrar'],
+  emits: ['cerrar', 'marcado'],
   data() {
     return {
+      /** Mensaje de lo que pasó con Meta en el último cambio de marca ('' si nada); se ve dentro del panel. */
+      aviso_de_marca: '',
+      /** Registro presentado que informó la última respuesta del servidor (con `marca` y `reunion`); null hasta que llega. */
+      registro_del_servidor: null,
       /** Contacto que informó la última respuesta del servidor (para el título cuando el listado no lo trae). */
       contacto_del_servidor: null,
       /** Ventana de 24 h: `{abierta, vence_at}`. Hasta que llega la respuesta se la considera cerrada. */
@@ -166,6 +178,10 @@ export default {
       const nombre = contacto.nombre || contacto.negocio || ''
       return nombre ? 'WhatsApp · ' + nombre : 'WhatsApp del diagnóstico'
     },
+    /** Registro para los botones de marca: el del servidor (siempre al día) o, antes de que llegue, el que se abrió. */
+    registro_para_marcar() {
+      return this.registro_del_servidor || this.cuestionario
+    },
     /** Todos los envíos por WhatsApp Web en orden: el primer contacto y después los manuales. */
     envios() {
       return (this.primer_contacto ? [this.primer_contacto] : []).concat(this.envios_web)
@@ -207,6 +223,16 @@ export default {
       }
       this.recargar_panel()
     },
+    /**
+     * Se marcó o se cambió «Tuvo reunión» desde el encabezado: muestra el mensaje de Meta dentro del panel y avisa al módulo
+     * (que recarga la lista y los contadores).
+     *
+     * @param {{mensaje: (string|undefined)}} datos Lo que emitió la marca.
+     */
+    al_marcar(datos) {
+      this.aviso_de_marca = datos && datos.mensaje ? datos.mensaje : ''
+      this.$emit('marcado', datos)
+    },
     /** Le pide al panel que vuelva a leer la conversación sin vaciarla ni mostrar errores. */
     recargar_panel() {
       /** Panel montado (no existe un instante antes de montarse). */
@@ -228,6 +254,7 @@ export default {
       this.envios_web = Array.isArray(cuerpo.envios_web) ? cuerpo.envios_web : []
       this.worker = cuerpo.worker || null
       this.contacto_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.contacto ? cuerpo.cuestionario.contacto : null
+      this.registro_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.id ? cuerpo.cuestionario : null
       // Un pedido de sugerencia en vuelo manda: su respuesta es la que vale; la del refresco se toma sólo si no hay uno.
       if (!this.sugiriendo) {
         this.sugerencia = cuerpo.sugerencia || null
@@ -432,7 +459,7 @@ export default {
   overscroll-behavior: contain;
   background: var(--color-bg-primary, #fff);
 }
-/* Botón del header: no se encoge y, en teléfono angosto, el texto se acorta a «Sugerir». */
+/* Botón del header: no se encoge y el texto va acortado a «Sugerir» para dejarle lugar al título y a la marca. */
 .conv-diag__pedir {
   flex: 0 0 auto;
   display: inline-flex;
@@ -440,16 +467,19 @@ export default {
   gap: 0.35rem;
   white-space: nowrap;
 }
-.conv-diag__pedir-corto {
+/* Aviso de Meta: queda pegado arriba del hilo mientras se desplaza. */
+.conv-diag__aviso-marca {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 0.5rem;
+}
+/* El encabezado de 440 px lleva además Bueno / No sirve / Tuvo reunión: siempre la versión corta. */
+.conv-diag__pedir-largo {
   display: none;
 }
-@media (max-width: 399.98px) {
-  .conv-diag__pedir-largo {
-    display: none;
-  }
-  .conv-diag__pedir-corto {
-    display: inline;
-  }
+.conv-diag__pedir-corto {
+  display: inline;
 }
 .conv-diag__aviso,
 .conv-diag__error {

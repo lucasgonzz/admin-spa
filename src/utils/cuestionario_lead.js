@@ -35,6 +35,10 @@ export function texto_de_la_reunion(reunion) {
   if (!reunion) {
     return ''
   }
+  // Un diagnóstico con «Tuvo reunión» marcada pero sin reserva trae el bloque con estado null y texto vacío: no hay nada que mostrar.
+  if (!reunion.estado && !reunion.texto) {
+    return ''
+  }
   /** Turno elegido, tal como lo arma el servidor («jueves 10/12 a las 10:00»). */
   const turno = reunion.texto || ''
   if (reunion.estado === 'agendada') {
