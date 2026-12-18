@@ -41,6 +41,7 @@
 
     <p v-if="error" class="text-danger small mb-0 mt-2" role="alert">{{ error }}</p>
     <p v-if="aviso" class="text-warning-emphasis small mb-0 mt-2" role="status">{{ aviso }}</p>
+    <p v-if="aviso_de_la_grabacion" class="text-warning-emphasis small mb-0 mt-2" role="status">{{ aviso_de_la_grabacion }}</p>
     <p v-else-if="confirmacion" class="text-success small mb-0 mt-2" role="status">{{ confirmacion }}</p>
   </div>
 </template>
@@ -48,7 +49,7 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import { mensaje_de_error_del_listado } from '@/utils/diagnosticos'
-import { armar_cuerpo_de_la_reunion, cuerpo_sin_fecha, partes_del_inicio, texto_del_aviso_de_calendario } from '@/utils/cuestionario_lead'
+import { armar_cuerpo_de_la_reunion, cuerpo_sin_fecha, partes_del_inicio, texto_del_aviso_de_calendario, texto_del_aviso_de_la_grabacion } from '@/utils/cuestionario_lead'
 
 /** Contador para que cada formulario montado tenga ids de campo propios. */
 let contador_de_formularios = 0
@@ -59,7 +60,7 @@ const MS_PARA_CONSERVAR_LO_GUARDADO = 60000
 /**
  * Formulario de la fecha de la reunión de un diagnóstico. Hace su propio pedido (`PUT cuestionarios/{id}/reunion`) y avisa al orquestador con
  * `guardada` (el registro presentado que devolvió la API y el mensaje para mostrar) para que recargue la lista. Muestra `aviso_calendario` si la API
- * no pudo mover el evento de Google («Movelo a mano en el calendario.»).
+ * no pudo mover el evento de Google («Movelo a mano en el calendario.») y `aviso_grabacion` si canceló el bot programado de la videollamada.
  */
 export default {
   name: 'FechaDeLaReunion',
@@ -91,6 +92,8 @@ export default {
       error: '',
       /** Aviso del calendario del último guardado ('' si no hubo). */
       aviso: '',
+      /** Aviso de que se canceló el bot programado de la videollamada por el cambio de fecha ('' si no hubo). */
+      aviso_de_la_grabacion: '',
       /** Texto de lo que se hizo en el último guardado. */
       confirmacion: '',
     }
@@ -180,6 +183,7 @@ export default {
       this.ocupado = true
       this.error = ''
       this.aviso = ''
+      this.aviso_de_la_grabacion = ''
       this.confirmacion = ''
       api.put('cuestionarios/' + this.cuestionario.id + '/reunion', cuerpo, { silent_error: true })
         .then(function (respuesta) {
@@ -192,8 +196,9 @@ export default {
             self.llenar_con(datos.cuestionario)
           }
           self.aviso = texto_del_aviso_de_calendario(datos)
+          self.aviso_de_la_grabacion = texto_del_aviso_de_la_grabacion(datos)
           self.confirmacion = texto_de_exito
-          self.$emit('guardada', { cuestionario: datos.cuestionario || null, mensaje: self.aviso || texto_de_exito })
+          self.$emit('guardada', { cuestionario: datos.cuestionario || null, mensaje: self.aviso || self.aviso_de_la_grabacion || texto_de_exito })
         })
         .catch(function (falla) {
           self.ocupado = false
