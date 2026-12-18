@@ -261,6 +261,33 @@ export function marcas_de_whatsapp(fila) {
 }
 
 /**
+ * Cuántos mensajes entrantes sin leer tiene el lead del diagnóstico en el número principal (misión diagnostico-embudo-propio, U2).
+ * El lead que creó el diagnóstico ya no aparece en Leads: este número es la red de seguridad para no perder a quien escribe ahí.
+ *
+ * @param {{lead: ({mensajes_sin_leer_principal: (number|string|null|undefined)}|null|undefined)}|null|undefined} fila Registro del listado.
+ * @returns {number} Entero >= 0; 0 si falta el dato (API vieja), no es un número o es negativo.
+ */
+export function mensajes_sin_leer_principal(fila) {
+  /** Valor crudo del contador (puede venir como texto). */
+  const crudo = fila && fila.lead ? fila.lead.mensajes_sin_leer_principal : 0
+  /** Contador convertido a número entero. */
+  const cantidad = parseInt(crudo, 10)
+  return Number.isFinite(cantidad) && cantidad > 0 ? cantidad : 0
+}
+
+/**
+ * Texto de la marca «Escribió al número principal (N)» de la lista de Diagnósticos.
+ *
+ * @param {Object|null|undefined} fila Registro del listado.
+ * @returns {string} La marca con la cantidad, o '' si no hay mensajes sin leer.
+ */
+export function texto_escribio_al_principal(fila) {
+  /** Cantidad de mensajes sin leer en el número principal. */
+  const cantidad = mensajes_sin_leer_principal(fila)
+  return cantidad > 0 ? 'Escribió al número principal (' + cantidad + ')' : ''
+}
+
+/**
  * Id del diagnóstico pedido por el link de la notificación (`/diagnosticos?conversacion=<id>`).
  *
  * @param {Object|null|undefined} query Query de la ruta (`route.query`).

@@ -32,6 +32,13 @@
               <span v-if="fila.ensayo" class="badge text-bg-light border">Ensayo</span>
               <span v-for="marca in marcas(fila)" :key="marca" class="badge ms-1" :class="clase_de_la_marca(marca)">{{ marca }}</span>
               <div v-if="ventana_de_meta(fila)" class="small text-muted mt-1">{{ ventana_de_meta(fila) }}</div>
+              <router-link
+                v-if="escribio_al_principal(fila) && ficha(fila)"
+                class="badge text-bg-danger text-decoration-none mt-1 d-inline-block"
+                :to="ficha(fila)"
+                @click.stop
+                @keydown.enter.stop
+              >{{ escribio_al_principal(fila) }}</router-link>
             </td>
             <td class="text-nowrap small">{{ fila.contacto.whatsapp || '—' }}</td>
             <td>
@@ -88,6 +95,13 @@
           <div v-if="texto_reunion(fila)" class="small">{{ texto_reunion(fila) }}</div>
           <div class="small text-muted">{{ texto_del_lead(fila.lead) }}</div>
           <div v-if="ventana_de_meta(fila)" class="small text-muted">{{ ventana_de_meta(fila) }}</div>
+          <router-link
+            v-if="escribio_al_principal(fila) && ficha(fila)"
+            class="badge text-bg-danger text-decoration-none mt-1 d-inline-block"
+            :to="ficha(fila)"
+            @click.stop
+            @keydown.enter.stop
+          >{{ escribio_al_principal(fila) }}</router-link>
           <marca-del-diagnostico class="mt-2" :cuestionario="fila" @marcado="$emit('marcado', $event)" />
           <div class="d-flex flex-wrap gap-2 mt-2">
             <button type="button" class="btn btn-outline-primary diagnosticos-lista__accion" @click.stop="$emit('ver', fila)" @keydown.enter.stop>Ver respuestas</button>
@@ -130,7 +144,7 @@ import ViewPagination from '@/common-vue/components/view/Pagination.vue'
 import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
 import { enlace_de_whatsapp, ruta_de_la_ficha, texto_de_la_ventana_de_meta, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
-import { marcas_de_whatsapp } from '@/utils/conversacion_diagnostico'
+import { marcas_de_whatsapp, texto_escribio_al_principal } from '@/utils/conversacion_diagnostico'
 import MarcaDelDiagnostico from './MarcaDelDiagnostico.vue'
 
 /**
@@ -178,6 +192,16 @@ export default {
      */
     marcas(fila) {
       return marcas_de_whatsapp(fila)
+    },
+    /**
+     * Marca «Escribió al número principal (N)» (misión diagnostico-embudo-propio, U2): el lead del diagnóstico ya no aparece en Leads, así que se avisa acá
+     * si tiene mensajes entrantes sin leer en el número principal (el badge lleva a la ficha). '' si no hay.
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string}
+     */
+    escribio_al_principal(fila) {
+      return texto_escribio_al_principal(fila)
     },
     /**
      * Color del badge de una marca: «Mandalo vos» es una alerta (rojo), «Sugerencia lista» pide atención (ámbar),

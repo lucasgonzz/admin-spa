@@ -3,7 +3,7 @@
     <!-- Toolbar pegajosa como la de la lista de Soporte: buscador + acciones del padre (slot). -->
     <div class="lead-chats__toolbar d-flex align-items-center gap-2 px-2 py-2 border-bottom">
       <div class="lead-chats__search">
-        <chat-search v-model="q" @search="on_search" />
+        <chat-search v-model="q" v-model:incluir_diagnosticos="incluir_diagnosticos" @search="on_search" />
       </div>
       <slot name="acciones" />
     </div>
@@ -158,6 +158,20 @@ export default {
       },
       set(valor) {
         this.$store.commit('lead/set_chats_filtros', { q: valor || '' })
+      },
+    },
+    /**
+     * Casilla «Incluir diagnósticos web» (misión diagnostico-embudo-propio, U2), espejada en los filtros del store. Al cambiarla se recarga la lista
+     * desde la primera página y las tarjetas de estado (las dos cuentan, o no, a los leads que creó el diagnóstico web).
+     */
+    incluir_diagnosticos: {
+      get() {
+        return Boolean((this.$store.state.lead.chats_filtros || {}).incluir_diagnosticos)
+      },
+      set(valor) {
+        this.$store.commit('lead/set_chats_filtros', { incluir_diagnosticos: Boolean(valor) })
+        this.$store.dispatch('lead/fetch_chats', { page: 1 })
+        this.$store.dispatch('lead/fetch_status_cards')
       },
     },
     /**
