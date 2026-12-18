@@ -16,7 +16,7 @@
     <!-- Pedir la sugerencia es siempre a mano: no se arma sola cuando entra un mensaje. -->
     <template #acciones_del_encabezado>
       <!-- Marca manual y «Tuvo reunión» (sólo íconos para que entren en los 440 px del panel). -->
-      <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto con_reunion @marcado="$emit('marcado', $event)" @reunion="$emit('marcado', $event)" />
+      <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto con_reunion @marcado="al_marcar" @reunion="al_marcar" />
       <button
         type="button"
         class="btn btn-outline-primary btn-sm conv-diag__pedir"
@@ -34,6 +34,11 @@
 
     <!-- Los envíos que no salieron («No se mandó: …») van sólo al inicio de la conversación, no al final. -->
     <template #inicio_del_hilo>
+      <!-- Qué pasó con Meta al marcar: va acá porque en tablet y teléfono el panel tapa el aviso del módulo. Se puede cerrar. -->
+      <div v-if="aviso_de_marca" class="alert alert-info py-2 small d-flex align-items-start justify-content-between gap-2 conv-diag__aviso-marca" role="status">
+        <span>{{ aviso_de_marca }}</span>
+        <button type="button" class="btn-close btn-sm" aria-label="Cerrar aviso" @click="aviso_de_marca = ''"></button>
+      </div>
       <div v-if="envios_omitidos.length" class="conv-diag__envios">
         <envio-por-whatsapp-web
           v-for="envio in envios_omitidos"
@@ -122,6 +127,8 @@ export default {
   emits: ['cerrar', 'marcado'],
   data() {
     return {
+      /** Mensaje de lo que pasó con Meta en el último cambio de marca ('' si nada); se ve dentro del panel. */
+      aviso_de_marca: '',
       /** Registro presentado que informó la última respuesta del servidor (con `marca` y `reunion`); null hasta que llega. */
       registro_del_servidor: null,
       /** Contacto que informó la última respuesta del servidor (para el título cuando el listado no lo trae). */
@@ -215,6 +222,16 @@ export default {
         return
       }
       this.recargar_panel()
+    },
+    /**
+     * Se marcó o se cambió «Tuvo reunión» desde el encabezado: muestra el mensaje de Meta dentro del panel y avisa al módulo
+     * (que recarga la lista y los contadores).
+     *
+     * @param {{mensaje: (string|undefined)}} datos Lo que emitió la marca.
+     */
+    al_marcar(datos) {
+      this.aviso_de_marca = datos && datos.mensaje ? datos.mensaje : ''
+      this.$emit('marcado', datos)
     },
     /** Le pide al panel que vuelva a leer la conversación sin vaciarla ni mostrar errores. */
     recargar_panel() {
@@ -449,6 +466,13 @@ export default {
   align-items: center;
   gap: 0.35rem;
   white-space: nowrap;
+}
+/* Aviso de Meta: queda pegado arriba del hilo mientras se desplaza. */
+.conv-diag__aviso-marca {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 0.5rem;
 }
 /* El encabezado de 440 px lleva además Bueno / No sirve / Tuvo reunión: siempre la versión corta. */
 .conv-diag__pedir-largo {

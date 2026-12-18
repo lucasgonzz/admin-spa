@@ -29,9 +29,9 @@ const TEXTOS_DE_META_POR_ESTADO = {
   ensayo: 'Es un ensayo: no se le avisa a Meta.',
   sin_lead: 'Este diagnóstico no tiene lead: no hay a quién informar a Meta.',
   omitido: 'Meta ya no lo puede atribuir al anuncio: el diagnóstico tiene más de 7 días. Quedó marcado como Bueno, pero no se le avisó a Meta.',
-  ya_registrado: 'Meta ya tenía la señal de este lead.',
-  // Etapa de la reunión realizada que Meta ya tenía.
-  sin_cambios: 'Meta ya tenía esta etapa del lead: no se manda nada nuevo.',
+  // `ya_registrado` y `sin_cambios` no llevan respaldo: según el caso Meta puede no haberlo recibido, y lo dice el mensaje de la API.
+  error: 'Quedó guardado, pero no se pudo avisar a Meta. Probá de nuevo.',
+  sin_canal: 'No se le pudo avisar a Meta: el lead no tiene canal de aviso.',
 }
 
 /** Milisegundos en un día (para contar los días que quedan de la ventana de Meta). */
@@ -285,8 +285,33 @@ export function aviso_de_meta_al_cambiar_marca(fila, marca_nueva) {
   return meta && meta.estado === 'enviado' ? AVISO_META_YA_RECIBIO : ''
 }
 
+/** Tiempo (ms) durante el cual el registro devuelto por un PUT gana sobre un GET que todavía no lo refleja (el panel refresca cada 20 s). */
+export const MS_PARA_CONSERVAR_EL_REGISTRO = 60000
+
 /**
- * Texto de lo que pasó con Meta al marcar Bueno: el que manda el servidor (`meta.mensaje`) o, si falta, uno por estado.
+ * Decide si se sigue mostrando el registro que devolvió el PUT de marca/reunión o se pasa al que llegó del servidor (refresco del
+ * panel o recarga de la lista). Se conserva mientras el del servidor no refleje lo mismo (misma marca y misma reunión realizada) y no
+ * pasó más de un minuto: así una lectura vieja no borra la marca recién puesta.
+ *
+ * @param {Object|null} local Registro que devolvió el PUT (null si no hubo cambio acá).
+ * @param {Object|null} servidor Registro que llegó del servidor.
+ * @param {number} ms_desde_el_cambio Milisegundos desde que se hizo el cambio.
+ * @returns {boolean} true si hay que seguir con el registro local.
+ */
+export function debe_conservar_registro(local, servidor, ms_desde_el_cambio) {
+  if (!local || ms_desde_el_cambio > MS_PARA_CONSERVAR_EL_REGISTRO) {
+    return false
+  }
+  if (!servidor) {
+    return true
+  }
+  /** El servidor ya trae la misma marca y la misma reunión realizada. */
+  const refleja = valor_de_la_marca(local) === valor_de_la_marca(servidor) && reunion_realizada(local) === reunion_realizada(servidor)
+  return !refleja
+}
+
+/**
+ * Texto de lo que pasó con Meta al marcar Bueno: el que manda el servidor (`meta.mensaje`) tal cual o, sólo si falta, uno por estado.
  *
  * @param {{estado: (string|undefined), mensaje: (string|undefined)}|null|undefined} meta Bloque `meta` de la respuesta.
  * @returns {string} Texto para mostrar, o '' si no hay nada que decir.

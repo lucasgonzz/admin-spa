@@ -72,6 +72,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import {
   aviso_de_meta_al_cambiar_marca,
+  debe_conservar_registro,
   marca_al_tocar,
   mensaje_de_error_del_listado,
   reunion_realizada,
@@ -103,6 +104,8 @@ export default {
     return {
       /** Registro que devolvió la API después del último cambio (null: vale el de la prop). */
       registro_nuevo: null,
+      /** Momento (ms) en que se guardó `registro_nuevo`, para saber cuánto hace que se hizo el cambio. */
+      cambio_en: 0,
       /** Hay un pedido en vuelo (evita el doble toque). */
       ocupado: false,
       /** Texto de lo que pasó con Meta en el último cambio. */
@@ -126,9 +129,16 @@ export default {
     },
   },
   watch: {
-    /** Si el orquestador manda un registro nuevo (recarga de la lista), vale ese y no el guardado. */
-    cuestionario() {
-      this.registro_nuevo = null
+    /**
+     * Llegó otro registro del servidor (recarga de la lista o refresco de 20 s de la conversación): vale ése, salvo que todavía no
+     * refleje lo que se acaba de guardar acá (una lectura vieja no tiene que borrar la marca recién puesta).
+     *
+     * @param {Object} servidor Registro nuevo de la prop.
+     */
+    cuestionario(servidor) {
+      if (!debe_conservar_registro(this.registro_nuevo, servidor, Date.now() - this.cambio_en)) {
+        this.registro_nuevo = null
+      }
     },
   },
   methods: {
@@ -156,6 +166,7 @@ export default {
           self.ocupado = false
           if (datos.cuestionario) {
             self.registro_nuevo = Object.assign({}, self.fila_vigente, datos.cuestionario)
+            self.cambio_en = Date.now()
           }
           /** Texto final: lo que pasó con Meta (sólo al marcar Bueno) y, si hace falta, el aviso de que no se retira. */
           const partes = []
@@ -187,6 +198,7 @@ export default {
           self.ocupado = false
           if (datos.cuestionario) {
             self.registro_nuevo = Object.assign({}, self.fila_vigente, datos.cuestionario)
+            self.cambio_en = Date.now()
           }
           // El mensaje de Meta de la reunión (o nada si la API manda null / sin_aviso).
           self.mensaje = texto_de_meta(datos.meta)
