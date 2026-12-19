@@ -12,6 +12,7 @@
             <th>Fecha</th>
             <th>Nombre / Negocio</th>
             <th>WhatsApp</th>
+            <th>Último mensaje</th>
             <th>Resultado</th>
             <th>Reunión</th>
             <th>Lead</th>
@@ -33,6 +34,7 @@
               <span v-for="marca in marcas(fila)" :key="marca" class="badge ms-1" :class="clase_de_la_marca(marca)">{{ marca }}</span>
             </td>
             <td class="text-nowrap small">{{ fila.contacto.whatsapp || '—' }}</td>
+            <td class="text-nowrap small" :title="fila.whatsapp && fila.whatsapp.ultimo_mensaje_at ? fecha_del_ultimo_mensaje(fila) : ''">{{ hace_del_ultimo_mensaje(fila) }}</td>
             <td>
               <span class="diagnosticos-badge" :class="clase_del_resultado(fila.resultado)">{{ fila.resultado_label || fila.resultado }}</span>
               <div v-if="fila.motivo_label" class="small text-muted">{{ fila.motivo_label }}</div>
@@ -83,6 +85,7 @@
           <div class="small text-muted text-break">{{ fila.contacto.negocio || '—' }}</div>
           <div v-if="fila.motivo_label" class="small text-muted">{{ fila.motivo_label }}</div>
           <div class="small mt-1">{{ fila.contacto.whatsapp || '—' }}</div>
+          <div v-if="fila.whatsapp && fila.whatsapp.ultimo_mensaje_at" class="small text-muted">Último mensaje: {{ hace_del_ultimo_mensaje(fila) }}</div>
           <div v-if="texto_reunion(fila)" class="small">{{ texto_reunion(fila) }}</div>
           <div class="small text-muted">{{ texto_del_lead(fila.lead) }}</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
@@ -126,7 +129,7 @@ import ViewPagination from '@/common-vue/components/view/Pagination.vue'
 import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
 import { enlace_de_whatsapp, ruta_de_la_ficha, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
-import { marcas_de_whatsapp } from '@/utils/conversacion_diagnostico'
+import { hace_del_ultimo_mensaje, marcas_de_whatsapp } from '@/utils/conversacion_diagnostico'
 
 /**
  * Lista de diagnósticos: tabla en escritorio y tarjetas en teléfono/tablet. No pide nada: recibe la página
@@ -152,6 +155,16 @@ export default {
   },
   emits: ['ver', 'paginar', 'abrir', 'eliminar'],
   methods: {
+    hace_del_ultimo_mensaje,
+    /**
+     * Fecha y hora exacta del último mensaje (para el tooltip de la columna).
+     *
+     * @param {Object} fila Registro del listado.
+     * @returns {string} Fecha en hora argentina.
+     */
+    fecha_del_ultimo_mensaje(fila) {
+      return new Date(fila.whatsapp.ultimo_mensaje_at).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+    },
     clase_del_resultado,
     texto_del_lead,
     /**

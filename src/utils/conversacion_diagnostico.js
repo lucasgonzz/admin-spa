@@ -261,6 +261,39 @@ export function marcas_de_whatsapp(fila) {
 }
 
 /**
+ * Hace cuánto fue el último mensaje de WhatsApp con el lead («hace 5 min», «hace 3 h», «hace 2 días»).
+ *
+ * @param {Object} fila Registro del listado (usa `fila.whatsapp.ultimo_mensaje_at`, ISO 8601).
+ * @param {number} [ahora] Instante de referencia en ms (para pruebas); por defecto, ahora.
+ * @returns {string} Texto relativo; «—» si no hay mensajes o la fecha no se puede leer.
+ */
+export function hace_del_ultimo_mensaje(fila, ahora) {
+  /** Fecha ISO del último mensaje, si la API la mandó. */
+  const valor = fila && fila.whatsapp ? fila.whatsapp.ultimo_mensaje_at : null
+  if (!valor) {
+    return '—'
+  }
+  /** Milisegundos transcurridos desde el último mensaje. */
+  const diferencia = (ahora === undefined ? Date.now() : ahora) - new Date(valor).getTime()
+  if (isNaN(diferencia)) {
+    return '—'
+  }
+  const minutos = Math.floor(diferencia / 60000)
+  if (minutos < 1) {
+    return 'hace instantes'
+  }
+  if (minutos < 60) {
+    return 'hace ' + minutos + ' min'
+  }
+  const horas = Math.floor(minutos / 60)
+  if (horas < 24) {
+    return 'hace ' + horas + ' h'
+  }
+  const dias = Math.floor(horas / 24)
+  return 'hace ' + dias + (dias === 1 ? ' día' : ' días')
+}
+
+/**
  * Id del diagnóstico pedido por el link de la notificación (`/diagnosticos?conversacion=<id>`).
  *
  * @param {Object|null|undefined} query Query de la ruta (`route.query`).
