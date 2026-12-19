@@ -68,12 +68,12 @@ test('CA1 · la Bitácora conserva todas las carpetas, los 379 videos y la naveg
   assert.match(library, /Bitácora/)
 })
 
-test('CA2 · la portada diferencia Cursos y Bitácora y suma solo 58 lecciones en 13 cursos', async () => {
+test('CA2 · la portada diferencia Cursos y Bitácora y suma solo 68 lecciones en 13 cursos', async () => {
   resources.estado.usuario = { nombre: 'Ana' }
   resources.estado.progreso = { 'T1.4': { terminado: true }, 'T1.1': { terminado: true } }
   const home = await content(Home)
-  assert.match(home, /1 de 58 videos vistos/)
-  assert.match(home, /de 106 minutos vistos/)
+  assert.match(home, /1 de 68 videos vistos/)
+  assert.match(home, /de 122 minutos vistos/)
   assert.equal((home.match(/Curso \d+/g) || []).length, 13)
   assert.match(home, /Bitácora/)
   assert.match(home, /Prepará tu Listado/)
@@ -101,7 +101,8 @@ test('CA2 · Vender explica el diseño desde ABM y la activación real con Sopor
 
 test('CA2 · en Ventas, de la impresión se pasa a personalizar el PDF', async () => {
   openCourse(3)
-  assert.equal(resources.siguiente_de('T3.1'), 'T3.20')
+  assert.equal(resources.siguiente_de('T3.1'), 'T3.7')
+  assert.equal(resources.siguiente_de('T3.7'), 'T3.20')
   assert.equal(resources.siguiente_de('T3.20'), 'T11.39')
   assert.equal(resources.siguiente_de('T11.39'), 'T11.40')
   assert.match(await content(Detail), /PDF/)

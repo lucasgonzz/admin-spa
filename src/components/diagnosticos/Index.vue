@@ -1,5 +1,8 @@
 <template>
   <div class="diagnosticos-index">
+    <!-- Pestañas Nuevos · Buenos · No sirven con su contador; la elegida queda en la dirección (?pestana=). -->
+    <pestanas-de-diagnosticos class="mb-3" :pestana="filtros.pestana" :contadores="pestanas" @update:pestana="cambiar_pestana" />
+
     <div class="d-flex align-items-center mb-2">
       <resumen-de-diagnosticos class="flex-grow-1" :resumen="resumen" :filtros="filtros" @update:filtros="cambiar_filtros" />
       <button type="button" class="btn btn-outline-secondary btn-sm ms-2 align-self-start" :disabled="cargando" title="Volver a cargar" @click="cargar">
@@ -8,6 +11,12 @@
     </div>
 
     <filtros-de-diagnosticos class="mb-3" :filtros="filtros" @update:filtros="cambiar_filtros" />
+
+    <!-- Qué pasó con Meta después de marcar (la fila ya salió de la pestaña, por eso el aviso vive acá). -->
+    <div v-if="aviso_de_marca" class="alert alert-info py-2 small d-flex align-items-start justify-content-between gap-2" role="status">
+      <span>{{ aviso_de_marca }}</span>
+      <button type="button" class="btn-close btn-sm" aria-label="Cerrar aviso" @click="aviso_de_marca = ''"></button>
+    </div>
 
     <div v-if="error" class="alert alert-danger py-2 small d-flex flex-wrap align-items-center justify-content-between gap-2">
       <span>{{ error }}</span>
@@ -31,6 +40,7 @@
       @ver="abrir_detalle"
       @eliminar="eliminar"
       @paginar="ir_a_pagina"
+      @marcado="al_marcar"
     />
 
     <base-modal v-model:show="detalle_abierto" title="Diagnóstico web" size="lg">
@@ -39,6 +49,7 @@
         :conversacion_habilitada="conversacion_habilitada"
         @cerrar="detalle_abierto = false"
         @ver_conversacion="abrir_conversacion"
+        @marcado="al_marcar"
       />
     </base-modal>
 
@@ -49,6 +60,7 @@
       :key="conversacion_elegida.id"
       :cuestionario="conversacion_elegida"
       @cerrar="cerrar_conversacion"
+      @marcado="al_marcar"
     />
   </div>
 </template>
@@ -56,7 +68,8 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import { armar_parametros, mensaje_de_error_del_listado, texto_de_confirmacion_de_eliminar } from '@/utils/diagnosticos'
+import { armar_parametros, mensaje_de_error_del_listado, normalizar_pestana, texto_de_confirmacion_de_eliminar } from '@/utils/diagnosticos'
+import PestanasDeDiagnosticos from './PestanasDeDiagnosticos.vue'
 import ResumenDeDiagnosticos from './ResumenDeDiagnosticos.vue'
 import FiltrosDeDiagnosticos from './FiltrosDeDiagnosticos.vue'
 import ListaDeDiagnosticos from './ListaDeDiagnosticos.vue'
@@ -67,18 +80,25 @@ import { accion_al_tocar_la_fila, cuestionario_del_query } from '@/utils/convers
 /**
  * Orquestador del módulo «Diagnósticos web» (misión diagnosticos-admin, 10/12/2026). Guarda el estado
  * (filtros, página, respuesta del servidor), pide `GET cuestionarios` y reparte los datos a los
- * subcomponentes. Cambiar un filtro vuelve a la página 1. Si llega una respuesta vieja (porque cambió un
+ * subcomponentes. Cambiar un filtro o de pestaña (Nuevos · Buenos · No sirven) vuelve a la página 1. Si llega una respuesta vieja (porque cambió un
  * filtro mientras viajaba) se descarta con un número de pedido.
  */
 export default {
   name: 'DiagnosticosIndex',
   components: {
-    ResumenDeDiagnosticos, FiltrosDeDiagnosticos, ListaDeDiagnosticos, DetalleDelDiagnostico, ConversacionDelDiagnostico, BaseModal,
+    PestanasDeDiagnosticos, ResumenDeDiagnosticos, FiltrosDeDiagnosticos, ListaDeDiagnosticos, DetalleDelDiagnostico, ConversacionDelDiagnostico, BaseModal,
   },
   data() {
     return {
-      /** Filtros vigentes. */
-      filtros: { q: '', desde: '', hasta: '', resultado: '', con_reunion: false, incluir_ensayos: false },
+      /** Filtros vigentes. La pestaña arranca en la de la dirección (`?pestana=`) o en «nuevos». */
+      filtros: {
+        pestana: normalizar_pestana(this.$route ? this.$route.query.pestana : null),
+        q: '', desde: '', hasta: '', resultado: '', con_reunion: false, incluir_ensayos: false,
+      },
+      /** Contadores de las pestañas (`{nuevos, buenos, no_sirven}`); null hasta que llega la respuesta. */
+      pestanas: null,
+      /** Qué pasó con Meta en la última marca (se muestra arriba de la lista; '' si nada). */
+      aviso_de_marca: '',
       /** Registros de la página actual. */
       cuestionarios: [],
       /** Resumen por resultado de la respuesta (null hasta que llega). */
@@ -118,6 +138,14 @@ export default {
     '$route.query.conversacion'() {
       this.leer_conversacion_del_query()
     },
+    /** Atrás/adelante del navegador (o un link con otra `?pestana=`): se pasa a esa pestaña. */
+    '$route.query.pestana'(valor) {
+      /** Pestaña de la dirección ya validada. */
+      const pestana = normalizar_pestana(valor)
+      if (pestana !== this.filtros.pestana) {
+        this.aplicar_pestana(pestana)
+      }
+    },
   },
   mounted() {
     this.leer_conversacion_del_query()
@@ -142,6 +170,7 @@ export default {
           const datos = respuesta.data || {}
           self.cuestionarios = datos.cuestionarios || []
           self.resumen = datos.resumen || null
+          self.pestanas = datos.pestanas || null
           self.pagina = datos.pagina || 1
           self.ultima_pagina = datos.ultima_pagina || 1
           self.total = datos.total || 0
@@ -168,6 +197,42 @@ export default {
     cambiar_filtros(filtros) {
       this.filtros = filtros
       this.pagina = 1
+      this.cargar()
+    },
+    /**
+     * Cambia de pestaña (Nuevos · Buenos · No sirven): la deja en la dirección para que sobreviva a recargar la página.
+     *
+     * @param {string} pestana `nuevos`, `buenos` o `no_sirven`.
+     */
+    cambiar_pestana(pestana) {
+      this.aplicar_pestana(pestana)
+      if (this.$route && this.$route.query.pestana !== pestana) {
+        this.$router.replace({ path: this.$route.path, query: Object.assign({}, this.$route.query, { pestana: pestana }) })
+      }
+    },
+    /**
+     * Aplica la pestaña: vuelve a la página 1, cierra el aviso de la marca anterior y recarga.
+     *
+     * @param {string} pestana `nuevos`, `buenos` o `no_sirven`.
+     */
+    aplicar_pestana(pestana) {
+      this.filtros = Object.assign({}, this.filtros, { pestana: pestana })
+      this.pagina = 1
+      this.aviso_de_marca = ''
+      this.cargar()
+    },
+    /**
+     * Se marcó (Bueno / No sirve / sin marca) o se cambió «Tuvo reunión» en la fila, el detalle o la conversación: el registro
+     * sale o entra en una pestaña, así que se recargan la lista y los contadores. Si el detalle está abierto con ese registro,
+     * se actualiza con lo que devolvió la API. El mensaje de Meta queda arriba de la lista.
+     *
+     * @param {{cuestionario: Object, mensaje: (string|undefined)}} datos Registro nuevo y texto de lo que pasó con Meta.
+     */
+    al_marcar(datos) {
+      if (datos && datos.cuestionario && this.elegido && this.elegido.id === datos.cuestionario.id) {
+        this.elegido = Object.assign({}, this.elegido, datos.cuestionario)
+      }
+      this.aviso_de_marca = datos && datos.mensaje ? datos.mensaje : ''
       this.cargar()
     },
     /**

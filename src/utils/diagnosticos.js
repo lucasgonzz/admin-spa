@@ -11,10 +11,36 @@ export const REGISTROS_POR_PAGINA = 25
 /** Mínimo de dígitos para considerar que un teléfono sirve para armar el enlace de WhatsApp. */
 const MINIMO_DE_DIGITOS_DE_WHATSAPP = 10
 
+/** Pestañas del módulo, en el orden en que se muestran (la clave es la que entiende `GET cuestionarios?pestana=`). */
+export const PESTANAS_DE_DIAGNOSTICOS = [
+  { clave: 'nuevos', texto: 'Nuevos' },
+  { clave: 'buenos', texto: 'Buenos' },
+  { clave: 'no_sirven', texto: 'No sirven' },
+]
+
+/** Aviso cuando se quita o cambia un «Bueno» que Meta ya recibió (la señal enviada no se puede retirar). */
+export const AVISO_META_YA_RECIBIO = 'Meta ya recibió la señal: quitar la marca no la retira.'
+
+/** Textos del resultado del aviso a Meta por estado, por si el servidor no manda `meta.mensaje` (los mismos de la API). */
+const TEXTOS_DE_META_POR_ESTADO = {
+  pendiente: 'Le avisamos a Meta que este lead fue bueno.',
+  enviado: 'Le avisamos a Meta que este lead fue bueno.',
+  sin_configurar: 'Falta configurar el píxel: se manda cuando esté.',
+  ensayo: 'Es un ensayo: no se le avisa a Meta.',
+  sin_lead: 'Este diagnóstico no tiene lead: no hay a quién informar a Meta.',
+  omitido: 'Meta ya no lo puede atribuir al anuncio: el diagnóstico tiene más de 7 días. Quedó marcado como Bueno, pero no se le avisó a Meta.',
+  // `ya_registrado` y `sin_cambios` no llevan respaldo: según el caso Meta puede no haberlo recibido, y lo dice el mensaje de la API.
+  error: 'Quedó guardado, pero no se pudo avisar a Meta. Probá de nuevo.',
+  sin_canal: 'No se le pudo avisar a Meta: el lead no tiene canal de aviso.',
+}
+
+/** Milisegundos en un día (para contar los días que quedan de la ventana de Meta). */
+const MILISEGUNDOS_POR_DIA = 24 * 60 * 60 * 1000
+
 /**
  * Arma los parámetros del pedido al listado, sin claves vacías: lo que no se filtra no se manda.
  *
- * @param {Object} filtros Estado de los filtros: `resultado`, `desde`, `hasta`, `q`, `con_reunion` (bool), `incluir_ensayos` (bool).
+ * @param {Object} filtros Estado de los filtros: `pestana`, `resultado`, `desde`, `hasta`, `q`, `con_reunion` (bool), `incluir_ensayos` (bool).
  * @param {number} pagina  Número de página (1 en adelante).
  * @returns {Object} Parámetros del query string: `page`, `per_page` y, sólo si tienen valor, el resto.
  */
@@ -24,6 +50,10 @@ export function armar_parametros(filtros, pagina) {
   /** Parámetros que siempre van: la página y el tamaño de página. */
   const parametros = { page: pagina, per_page: REGISTROS_POR_PAGINA }
 
+  // La pestaña (Nuevos / Buenos / No sirven) sólo se manda si es una de las tres; sin ella el servidor no filtra por marca.
+  if (PESTANAS_DE_DIAGNOSTICOS.some(function (pestana) { return pestana.clave === origen.pestana })) {
+    parametros.pestana = origen.pestana
+  }
   if (origen.resultado) {
     parametros.resultado = origen.resultado
   }
@@ -171,4 +201,162 @@ export function texto_de_confirmacion_de_eliminar(fila) {
     quien = nombre || negocio
   }
   return '¿Eliminar el diagnóstico de ' + quien + '? Deja de aparecer en la lista y se cancelan sus envíos pendientes por WhatsApp. El lead del CRM no se borra.'
+}
+
+/**
+ * Pestaña válida: la que viene en la dirección (`?pestana=`) si es una de las tres y, si no, «nuevos».
+ *
+ * @param {*} valor Lo que haya llegado (texto, lista, undefined...).
+ * @returns {string} `nuevos`, `buenos` o `no_sirven`.
+ */
+export function normalizar_pestana(valor) {
+  if (typeof valor === 'string' && PESTANAS_DE_DIAGNOSTICOS.some(function (pestana) { return pestana.clave === valor })) {
+    return valor
+  }
+  return 'nuevos'
+}
+
+/**
+ * Las tres pestañas con su contador (0 si el listado no lo trae).
+ *
+ * @param {Object|null|undefined} contadores Bloque `pestanas` del listado: `nuevos`, `buenos`, `no_sirven`.
+ * @returns {Array<{clave: string, texto: string, cantidad: number}>} Pestañas listas para pintar, en orden.
+ */
+export function pestanas_con_cantidad(contadores) {
+  /** Cifras recibidas (vacías si todavía no llegaron). */
+  const cifras = contadores || {}
+  return PESTANAS_DE_DIAGNOSTICOS.map(function (pestana) {
+    /** Cantidad numérica de la pestaña (0 si falta o no es número). */
+    const cantidad = Number(cifras[pestana.clave])
+    return { clave: pestana.clave, texto: pestana.texto, cantidad: Number.isFinite(cantidad) ? cantidad : 0 }
+  })
+}
+
+/**
+ * Marca vigente de un diagnóstico.
+ *
+ * @param {{marca: ({valor: string}|null|undefined)}|null|undefined} fila Registro del listado.
+ * @returns {string|null} `bueno`, `no_sirve` o null si no tiene marca.
+ */
+export function valor_de_la_marca(fila) {
+  if (!fila || !fila.marca || (fila.marca.valor !== 'bueno' && fila.marca.valor !== 'no_sirve')) {
+    return null
+  }
+  return fila.marca.valor
+}
+
+/**
+ * Marca que queda al tocar un botón: apretar el que ya está activo la quita; apretar el otro la cambia.
+ *
+ * @param {string|null} actual Marca vigente (`bueno`, `no_sirve` o null).
+ * @param {string} tocada Botón apretado (`bueno` o `no_sirve`).
+ * @returns {string|null} Marca a guardar; null quita la marca.
+ */
+export function marca_al_tocar(actual, tocada) {
+  return actual === tocada ? null : tocada
+}
+
+/**
+ * Texto de una marca.
+ *
+ * @param {string|null} valor `bueno`, `no_sirve` o null.
+ * @returns {string} «Bueno», «No sirve» o '' sin marca.
+ */
+export function texto_de_la_marca(valor) {
+  if (valor === 'bueno') {
+    return 'Bueno'
+  }
+  return valor === 'no_sirve' ? 'No sirve' : ''
+}
+
+/**
+ * Aviso para cuando Lucas quita o cambia un «Bueno» que Meta ya recibió (la señal ya enviada no se retira).
+ *
+ * @param {Object|null} fila Registro con `marca` y `meta_lead_bueno` ({estado}).
+ * @param {string|null} marca_nueva Marca que va a quedar.
+ * @returns {string} El aviso, o '' si no corresponde (no era Bueno, Meta no la recibió o sigue siendo Bueno).
+ */
+export function aviso_de_meta_al_cambiar_marca(fila, marca_nueva) {
+  if (valor_de_la_marca(fila) !== 'bueno' || marca_nueva === 'bueno') {
+    return ''
+  }
+  /** Fila del aviso a Meta (null si no hay). */
+  const meta = fila.meta_lead_bueno
+  return meta && meta.estado === 'enviado' ? AVISO_META_YA_RECIBIO : ''
+}
+
+/** Tiempo (ms) durante el cual el registro devuelto por un PUT gana sobre un GET que todavía no lo refleja (el panel refresca cada 20 s). */
+export const MS_PARA_CONSERVAR_EL_REGISTRO = 60000
+
+/**
+ * Decide si se sigue mostrando el registro que devolvió el PUT de marca/reunión o se pasa al que llegó del servidor (refresco del
+ * panel o recarga de la lista). Se conserva mientras el del servidor no refleje lo mismo (misma marca y misma reunión realizada) y no
+ * pasó más de un minuto: así una lectura vieja no borra la marca recién puesta.
+ *
+ * @param {Object|null} local Registro que devolvió el PUT (null si no hubo cambio acá).
+ * @param {Object|null} servidor Registro que llegó del servidor.
+ * @param {number} ms_desde_el_cambio Milisegundos desde que se hizo el cambio.
+ * @returns {boolean} true si hay que seguir con el registro local.
+ */
+export function debe_conservar_registro(local, servidor, ms_desde_el_cambio) {
+  if (!local || ms_desde_el_cambio > MS_PARA_CONSERVAR_EL_REGISTRO) {
+    return false
+  }
+  if (!servidor) {
+    return true
+  }
+  /** El servidor ya trae la misma marca y la misma reunión realizada. */
+  const refleja = valor_de_la_marca(local) === valor_de_la_marca(servidor) && reunion_realizada(local) === reunion_realizada(servidor)
+  return !refleja
+}
+
+/**
+ * Texto de lo que pasó con Meta al marcar Bueno: el que manda el servidor (`meta.mensaje`) tal cual o, sólo si falta, uno por estado.
+ *
+ * @param {{estado: (string|undefined), mensaje: (string|undefined)}|null|undefined} meta Bloque `meta` de la respuesta.
+ * @returns {string} Texto para mostrar, o '' si no hay nada que decir.
+ */
+export function texto_de_meta(meta) {
+  if (!meta) {
+    return ''
+  }
+  if (typeof meta.mensaje === 'string' && meta.mensaje !== '') {
+    return meta.mensaje
+  }
+  return TEXTOS_DE_META_POR_ESTADO[meta.estado] || ''
+}
+
+/**
+ * Cuánto le queda al diagnóstico para avisarle a Meta que fue bueno (la ventana es de 7 días desde que lo completó).
+ * Sólo aplica a los que todavía no tienen marca: con marca ya no hay nada que decidir.
+ *
+ * @param {{marca: *, meta_lead_bueno_vence_at: (string|null|undefined)}|null} fila Registro del listado.
+ * @param {Date} ahora Momento actual (se inyecta para poder testearlo).
+ * @returns {string} «Quedan N días para avisarle a Meta», «Queda 1 día…», «Fuera de la ventana de Meta» o '' si no corresponde.
+ */
+export function texto_de_la_ventana_de_meta(fila, ahora) {
+  if (!fila || valor_de_la_marca(fila) !== null || !fila.meta_lead_bueno_vence_at) {
+    return ''
+  }
+  /** Momento en que vence la ventana, en milisegundos. */
+  const vence = Date.parse(fila.meta_lead_bueno_vence_at)
+  if (!Number.isFinite(vence)) {
+    return ''
+  }
+  /** Días que quedan, redondeados para arriba (a las 2 h del vencimiento todavía «queda 1 día»). */
+  const dias = Math.ceil((vence - (ahora || new Date()).getTime()) / MILISEGUNDOS_POR_DIA)
+  if (dias <= 0) {
+    return 'Fuera de la ventana de Meta'
+  }
+  return dias === 1 ? 'Queda 1 día para avisarle a Meta' : 'Quedan ' + dias + ' días para avisarle a Meta'
+}
+
+/**
+ * Dice si Lucas ya marcó que tuvo la reunión con ese diagnóstico.
+ *
+ * @param {{reunion: ({realizada_at: (string|null)}|null|undefined)}|null|undefined} fila Registro del listado.
+ * @returns {boolean}
+ */
+export function reunion_realizada(fila) {
+  return !!(fila && fila.reunion && fila.reunion.realizada_at)
 }
