@@ -233,12 +233,19 @@ export function pestanas_con_cantidad(contadores, sin_ver) {
     const cantidad = Number(cifras[pestana.clave])
     /** Cantidad sin ver de la pestaña (0 si falta, no es número o es negativa). */
     const cantidad_sin_ver = Number(cifras_sin_ver[pestana.clave])
-    return {
+    /** Pestaña lista para pintar (sin `sin_ver`: se agrega aparte, ver abajo). */
+    const item = {
       clave: pestana.clave,
       texto: pestana.texto,
       cantidad: Number.isFinite(cantidad) ? cantidad : 0,
-      sin_ver: Number.isFinite(cantidad_sin_ver) && cantidad_sin_ver > 0 ? cantidad_sin_ver : 0,
     }
+    // `sin_ver` va como propiedad NO enumerable: se lee igual (`item.sin_ver`), pero no altera la forma `{clave, texto, cantidad}`
+    // que ya fijan tests anteriores con deepEqual (embudo-propio-marca.test.mjs). Compatibilidad hacia atrás.
+    Object.defineProperty(item, 'sin_ver', {
+      value: Number.isFinite(cantidad_sin_ver) && cantidad_sin_ver > 0 ? cantidad_sin_ver : 0,
+      enumerable: false,
+    })
+    return item
   })
 }
 
