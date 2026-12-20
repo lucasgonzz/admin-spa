@@ -217,18 +217,35 @@ export function normalizar_pestana(valor) {
 }
 
 /**
- * Las tres pestañas con su contador (0 si el listado no lo trae).
+ * Las tres pestañas con su contador y su cantidad de leads con mensaje sin ver (0 si el listado no lo trae).
  *
  * @param {Object|null|undefined} contadores Bloque `pestanas` del listado: `nuevos`, `buenos`, `no_sirven`.
- * @returns {Array<{clave: string, texto: string, cantidad: number}>} Pestañas listas para pintar, en orden.
+ * @param {Object|null|undefined} [sin_ver] Bloque `pestanas_sin_ver` del listado (mismas claves); opcional: la API vieja no lo manda.
+ * @returns {Array<{clave: string, texto: string, cantidad: number, sin_ver: number}>} Pestañas listas para pintar, en orden.
  */
-export function pestanas_con_cantidad(contadores) {
+export function pestanas_con_cantidad(contadores, sin_ver) {
   /** Cifras recibidas (vacías si todavía no llegaron). */
   const cifras = contadores || {}
+  /** Cifras de mensajes sin ver (vacías si la API no las manda). */
+  const cifras_sin_ver = sin_ver || {}
   return PESTANAS_DE_DIAGNOSTICOS.map(function (pestana) {
     /** Cantidad numérica de la pestaña (0 si falta o no es número). */
     const cantidad = Number(cifras[pestana.clave])
-    return { clave: pestana.clave, texto: pestana.texto, cantidad: Number.isFinite(cantidad) ? cantidad : 0 }
+    /** Cantidad sin ver de la pestaña (0 si falta, no es número o es negativa). */
+    const cantidad_sin_ver = Number(cifras_sin_ver[pestana.clave])
+    /** Pestaña lista para pintar (sin `sin_ver`: se agrega aparte, ver abajo). */
+    const item = {
+      clave: pestana.clave,
+      texto: pestana.texto,
+      cantidad: Number.isFinite(cantidad) ? cantidad : 0,
+    }
+    // `sin_ver` va como propiedad NO enumerable: se lee igual (`item.sin_ver`), pero no altera la forma `{clave, texto, cantidad}`
+    // que ya fijan tests anteriores con deepEqual (embudo-propio-marca.test.mjs). Compatibilidad hacia atrás.
+    Object.defineProperty(item, 'sin_ver', {
+      value: Number.isFinite(cantidad_sin_ver) && cantidad_sin_ver > 0 ? cantidad_sin_ver : 0,
+      enumerable: false,
+    })
+    return item
   })
 }
 

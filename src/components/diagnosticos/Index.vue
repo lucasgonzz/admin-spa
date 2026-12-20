@@ -1,7 +1,7 @@
 <template>
   <div class="diagnosticos-index">
     <!-- Pestañas Nuevos · Buenos · No sirven con su contador; la elegida queda en la dirección (?pestana=). -->
-    <pestanas-de-diagnosticos class="mb-3" :pestana="filtros.pestana" :contadores="pestanas" @update:pestana="cambiar_pestana" />
+    <pestanas-de-diagnosticos class="mb-3" :pestana="filtros.pestana" :contadores="pestanas" :sin_ver="pestanas_sin_ver" @update:pestana="cambiar_pestana" />
 
     <div class="d-flex align-items-center mb-2">
       <resumen-de-diagnosticos class="flex-grow-1" :resumen="resumen" :filtros="filtros" @update:filtros="cambiar_filtros" />
@@ -97,6 +97,8 @@ export default {
       },
       /** Contadores de las pestañas (`{nuevos, buenos, no_sirven}`); null hasta que llega la respuesta. */
       pestanas: null,
+      /** Bloque `pestanas_sin_ver` del listado: leads con mensaje sin ver por pestaña (null si la API no lo manda). */
+      pestanas_sin_ver: null,
       /** Qué pasó con Meta en la última marca (se muestra arriba de la lista; '' si nada). */
       aviso_de_marca: '',
       /** Registros de la página actual. */
@@ -171,6 +173,7 @@ export default {
           self.cuestionarios = datos.cuestionarios || []
           self.resumen = datos.resumen || null
           self.pestanas = datos.pestanas || null
+          self.pestanas_sin_ver = datos.pestanas_sin_ver || null
           self.pagina = datos.pagina || 1
           self.ultima_pagina = datos.ultima_pagina || 1
           self.total = datos.total || 0

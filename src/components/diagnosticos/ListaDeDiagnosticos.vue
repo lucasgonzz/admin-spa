@@ -22,6 +22,7 @@
         <tbody>
           <tr v-for="fila in cuestionarios" :key="fila.id"
             class="diagnosticos-lista__fila"
+            :class="{ 'diagnosticos-lista__fila--sin-ver': fila_sin_ver(fila) }"
             tabindex="0"
             @click="$emit('abrir', fila)"
             @keydown.enter.self="$emit('abrir', fila)"
@@ -42,7 +43,7 @@
               >{{ escribio_al_principal(fila) }}</router-link>
             </td>
             <td class="text-nowrap small">{{ fila.contacto.whatsapp || '—' }}</td>
-            <td class="text-nowrap small" :title="fila.whatsapp && fila.whatsapp.ultimo_mensaje_at ? fecha_del_ultimo_mensaje(fila) : ''">{{ hace_del_ultimo_mensaje(fila) }}</td>
+            <td class="text-nowrap small" :class="{ 'diagnosticos-lista__texto-sin-ver': fila_sin_ver(fila) }" :title="fila.whatsapp && fila.whatsapp.ultimo_mensaje_at ? fecha_del_ultimo_mensaje(fila) : ''">{{ texto_del_ultimo_mensaje(fila) }}</td>
             <td>
               <span class="diagnosticos-badge" :class="clase_del_resultado(fila.resultado)">{{ fila.resultado_label || fila.resultado }}</span>
               <div v-if="fila.motivo_label" class="small text-muted">{{ fila.motivo_label }}</div>
@@ -79,6 +80,7 @@
     <!-- Teléfono y tablet (< 992 px): una tarjeta por registro con lo mismo apilado. -->
     <div v-if="cuestionarios.length" class="d-lg-none">
       <div v-for="fila in cuestionarios" :key="fila.id" class="card mb-2 diagnosticos-lista__fila"
+        :class="{ 'diagnosticos-lista__fila--sin-ver': fila_sin_ver(fila) }"
         tabindex="0"
         @click="$emit('abrir', fila)"
         @keydown.enter.self="$emit('abrir', fila)"
@@ -94,7 +96,7 @@
           <div class="small text-muted text-break">{{ fila.contacto.negocio || '—' }}</div>
           <div v-if="fila.motivo_label" class="small text-muted">{{ fila.motivo_label }}</div>
           <div class="small mt-1">{{ fila.contacto.whatsapp || '—' }}</div>
-          <div v-if="fila.whatsapp && fila.whatsapp.ultimo_mensaje_at" class="small text-muted">Último mensaje: {{ hace_del_ultimo_mensaje(fila) }}</div>
+          <div v-if="fila.whatsapp && fila.whatsapp.ultimo_mensaje_at" class="small" :class="fila_sin_ver(fila) ? 'diagnosticos-lista__texto-sin-ver' : 'text-muted'" :title="fecha_del_ultimo_mensaje(fila)">Último mensaje: {{ texto_del_ultimo_mensaje(fila) }}<span v-if="fila_sin_ver(fila)"> · sin ver</span></div>
           <div v-if="texto_reunion(fila)" class="small">{{ texto_reunion(fila) }}</div>
           <div class="small text-muted">{{ texto_del_lead(fila.lead) }}</div>
           <div v-if="ventana_de_meta(fila)" class="small text-muted">{{ ventana_de_meta(fila) }}</div>
@@ -147,7 +149,7 @@ import ViewPagination from '@/common-vue/components/view/Pagination.vue'
 import { clase_del_resultado, texto_de_la_reunion } from '@/utils/cuestionario_lead'
 import { enlace_de_whatsapp, ruta_de_la_ficha, texto_de_la_ventana_de_meta, texto_del_lead } from '@/utils/diagnosticos'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
-import { hace_del_ultimo_mensaje, marcas_de_whatsapp, texto_escribio_al_principal } from '@/utils/conversacion_diagnostico'
+import { fila_sin_ver, hace_del_ultimo_mensaje, marcas_de_whatsapp, texto_del_ultimo_mensaje, texto_escribio_al_principal } from '@/utils/conversacion_diagnostico'
 import MarcaDelDiagnostico from './MarcaDelDiagnostico.vue'
 
 /**
@@ -177,6 +179,10 @@ export default {
   emits: ['ver', 'paginar', 'abrir', 'eliminar', 'marcado'],
   methods: {
     hace_del_ultimo_mensaje,
+    /** Texto «Vos · hace 2 días» / «Lead · hace 3 h» del último mensaje (función pura de utils). */
+    texto_del_ultimo_mensaje,
+    /** true si el lead tiene un mensaje que Lucas todavía no vio (la fila se resalta en rojo). */
+    fila_sin_ver,
     /**
      * Fecha y hora exacta del último mensaje (para el tooltip de la columna).
      *
@@ -294,6 +300,26 @@ export default {
 /* La fila entera se toca para abrir la conversación. */
 .diagnosticos-lista__fila {
   cursor: pointer;
+}
+/*
+ * Fila con mensaje del lead sin ver: fondo rojo suave y borde rojo. Usa las variables de Bootstrap 5.3 (`--bs-danger-*`),
+ * que cambian solas con el tema claro/oscuro, así el texto mantiene contraste en los dos. En la tabla se pinta el fondo de
+ * las celdas con `--bs-table-bg` (si no, el fondo de la celda lo pisa); en la tarjeta, el fondo y el borde de la card.
+ */
+.diagnosticos-lista__fila--sin-ver {
+  --bs-table-bg: var(--bs-danger-bg-subtle);
+  --bs-table-hover-bg: var(--bs-danger-bg-subtle);
+  --bs-table-color: var(--bs-body-color);
+  background-color: var(--bs-danger-bg-subtle);
+  border-color: var(--bs-danger-border-subtle);
+}
+.card.diagnosticos-lista__fila--sin-ver {
+  border-left: 4px solid var(--bs-danger);
+}
+/* Texto del último mensaje cuando está sin ver: rojo y en negrita (color de énfasis del tema, legible en claro y oscuro). */
+.diagnosticos-lista__texto-sin-ver {
+  color: var(--bs-danger-text-emphasis);
+  font-weight: 700;
 }
 /* Botones de las tarjetas: al menos 44 px de alto para el dedo. */
 .diagnosticos-lista__accion {
