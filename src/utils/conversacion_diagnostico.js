@@ -294,6 +294,41 @@ export function hace_del_ultimo_mensaje(fila, ahora) {
 }
 
 /**
+ * Texto del último mensaje de la fila: quién lo mandó y hace cuánto («Vos · hace 2 días», «Lead · hace 3 h»).
+ * `ultimo_mensaje_direccion` es un campo nuevo y opcional de la API: si falta (API vieja) se muestra sólo el «hace cuánto».
+ *
+ * @param {Object|null|undefined} fila Registro del listado (usa `whatsapp.ultimo_mensaje_direccion` y `whatsapp.ultimo_mensaje_at`).
+ * @param {number} [ahora] Instante de referencia en ms (para pruebas); por defecto, ahora.
+ * @returns {string} «Vos · hace N», «Lead · hace N», «hace N» sin dirección, o «—» si no hay mensajes.
+ */
+export function texto_del_ultimo_mensaje(fila, ahora) {
+  /** Cuánto hace del último mensaje («—» si no hay o no se puede leer). */
+  const hace = hace_del_ultimo_mensaje(fila, ahora)
+  if (hace === '—') {
+    return '—'
+  }
+  /** Dirección del último mensaje: 'in' (lead), 'out' (Lucas) o null/ausente. */
+  const direccion = fila && fila.whatsapp ? fila.whatsapp.ultimo_mensaje_direccion : null
+  if (direccion === 'out') {
+    return 'Vos · ' + hace
+  }
+  if (direccion === 'in') {
+    return 'Lead · ' + hace
+  }
+  return hace
+}
+
+/**
+ * Indica si el lead tiene un mensaje que Lucas todavía no vio desde el admin (la fila se resalta en rojo).
+ *
+ * @param {Object|null|undefined} fila Registro del listado (usa `whatsapp.sin_ver`).
+ * @returns {boolean} true sólo si `whatsapp.sin_ver` es exactamente true; false si falta (API vieja) o es otra cosa.
+ */
+export function fila_sin_ver(fila) {
+  return !!(fila && fila.whatsapp && fila.whatsapp.sin_ver === true)
+}
+
+/**
  * Cuántos mensajes entrantes sin leer tiene el lead del diagnóstico en el número principal (misión diagnostico-embudo-propio, U2).
  * El lead que creó el diagnóstico ya no aparece en Leads: este número es la red de seguridad para no perder a quien escribe ahí.
  *
