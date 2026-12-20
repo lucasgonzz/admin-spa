@@ -1,7 +1,7 @@
 <template>
   <!--
     Pestañas del módulo: Nuevos (entran todos los que completan el diagnóstico) · Buenos (los que Lucas marca) · No sirven
-    (también marcados a mano). Cada una lleva su contador. En teléfono la tira se desplaza hacia el costado sin cortar los números.
+    (también marcados a mano). Cada una lleva su contador y, si hay leads con mensaje sin ver, un circulito rojo con esa cantidad. En teléfono la tira se desplaza hacia el costado sin cortar los números.
   -->
   <ul class="nav nav-tabs diagnosticos-pestanas flex-nowrap" role="tablist">
     <li v-for="item in pestanas" :key="item.clave" class="nav-item" role="presentation">
@@ -15,6 +15,13 @@
       >
         {{ item.texto }}
         <span class="badge rounded-pill text-bg-secondary ms-1">{{ item.cantidad }}</span>
+        <!-- Leads de la pestaña con un mensaje que Lucas todavía no vio: sólo si hay alguno. -->
+        <span
+          v-if="item.sin_ver > 0"
+          class="badge rounded-pill text-bg-danger ms-1"
+          :aria-label="item.sin_ver + ' sin ver'"
+          :title="item.sin_ver + ' sin ver'"
+        >{{ item.sin_ver }}</span>
       </button>
     </li>
   </ul>
@@ -34,12 +41,14 @@ export default {
     pestana: { type: String, default: 'nuevos' },
     /** Bloque `pestanas` del listado (`{nuevos, buenos, no_sirven}`); null mientras no llegó. */
     contadores: { type: Object, default: null },
+    /** Bloque `pestanas_sin_ver` del listado (`{nuevos, buenos, no_sirven}`): leads con mensaje sin ver por pestaña; null si la API no lo manda. */
+    sin_ver: { type: Object, default: null },
   },
   emits: ['update:pestana'],
   computed: {
     /** Las tres pestañas con su contador. */
     pestanas() {
-      return pestanas_con_cantidad(this.contadores)
+      return pestanas_con_cantidad(this.contadores, this.sin_ver)
     },
   },
   methods: {
