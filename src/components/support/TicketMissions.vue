@@ -17,21 +17,29 @@
         </div>
       </div>
     </div>
+    <button type="button" class="btn btn-sm btn-outline-primary mt-1" aria-haspopup="dialog" @click="open_history">Ver historial</button>
+    <mission-history v-model:show="history_open" :ticket_id="ticket.id" :initial_type="first_type" />
     <span v-if="copy_error" role="status" class="small text-danger">No se pudo copiar. Seleccioná el identificador de la conversación.</span>
   </details>
 </template>
 
 <script>
+import MissionHistory from '@/components/support/mission-history/Index.vue'
 import { mission_status_label, mission_done_detail, mission_delivery_label } from '@/utils/support_missions'
 
 export default {
   name: 'TicketMissions',
+  components: { MissionHistory },
   props: { ticket: { type: Object, required: true } },
-  data() { return { copied_id: null, copy_error: false } },
+  data() { return { copied_id: null, copy_error: false, history_open: false } },
   computed: {
     missions() {
       const rows = this.ticket.support_attention && this.ticket.support_attention.missions
       return Array.isArray(rows) ? rows : []
+    },
+    /** Pestaña con la que abre el historial: la de la primera misión vinculada. */
+    first_type() {
+      return this.missions.length && this.missions[0].mission_type === 'funcionalidad' ? 'funcionalidad' : 'bug'
     },
   },
   watch: { 'ticket.id'() { this.copied_id = null; this.copy_error = false } },
@@ -39,6 +47,8 @@ export default {
     mission_status_label,
     mission_done_detail,
     mission_delivery_label,
+    /** Abre el modal de historial de misiones del ticket. */
+    open_history() { this.history_open = true },
     copy_thread(mission) {
       this.copy_error = false
       if (!navigator.clipboard) { this.copy_error = true; return }
