@@ -283,23 +283,33 @@ function local_day(date) {
  * Mezcla mensajes y recorridos por hora de cierre, y pliega revisiones vacías consecutivas
  * solo dentro de un mismo día y sin mensajes intermedios.
  *
- * Cada item lleva created_at para reutilizar el divisor de fechas del hilo. Mantiene el orden
- * de los mensajes ante un empate, antes de las atenciones; la API manda atenciones recientes primero.
+ * Cada item lleva created_at para reutilizar el divisor de fechas del hilo. La fecha efectiva
+ * de los mensajes respeta el orden del store (confirmados por id, pendientes en FIFO), incluso
+ * si se cruzan los relojes. Ante un empate los mensajes preceden a los recorridos. Las fechas
+ * desconocidas quedan al final; los recorridos siempre conservan su fecha real de cierre.
  *
  * @param {Array<Object>} messages Mensajes del hilo.
  * @param {Array<Object>} attentions Atenciones de Martín.
  * @returns {Array<Object>} Items de mensaje, atención y grupo ordenados de antiguos a recientes.
  */
 export function chronological_timeline(messages, attentions) {
+  /* Última fecha efectiva conocida de los mensajes en el orden del buzón de soporte. */
+  let last_message_date
   /* Primero van los mensajes para resolver empates de hora a su favor mediante el orden estable. */
   const entries = (messages || []).map(function (message, index) {
     /* Clave estable para mensajes confirmados y pendientes del operador. */
     const key = message.id != null ? 'm-' + message.id : message._client_pending ? 'p-' + message._client_pending : 'x-' + index
+    /* Un reloj atrasado no debe mover un mensaje por delante del anterior. Solo ajustamos su
+       posición en la línea de tiempo, sin alterar la fecha que muestra el propio mensaje. */
+    const message_time = ms(message.created_at)
+    if (!isNaN(message_time) && (!last_message_date || message_time >= ms(last_message_date))) {
+      last_message_date = message.created_at
+    }
     return {
       type: 'message',
       key: key,
       message: message,
-      created_at: isNaN(ms(message.created_at)) ? undefined : message.created_at,
+      created_at: isNaN(message_time) ? undefined : last_message_date,
     }
   })
 
