@@ -2,8 +2,8 @@
  * Ubicación y agrupado de las atenciones de Martín en la conversación (misión martin-vacios-verificacion).
  *
  * Módulo PURO: no importa nada (ni `vue` ni `@/utils/axios`), así se puede probar con `node --test`.
- * Contiene lo que decide DÓNDE va cada atención (bajo un mensaje del soporte o al pie), cómo se
- * formatean sus fechas y cómo se pliegan en una sola línea las revisiones vacías consecutivas
+ * Contiene la ubicación cronológica de cada atención junto a los mensajes, el formato de sus
+ * fechas y cómo se pliegan en una sola línea las revisiones vacías consecutivas
  * («9 revisiones sin cambios, 14:17 a 16:19»). `martin_activity.js` re-exporta lo que ya se importaba de allí.
  */
 
@@ -254,6 +254,114 @@ export function group_empty_attentions(ubicacion, atenciones) {
     }
   })
   return resultado
+}
+
+/**
+ * Fecha del cierre de una atención; si falta, usa la fecha de inicio disponible.
+ *
+ * @param {Object} attention Atención de Martín.
+ * @returns {string|undefined}
+ */
+function attention_date(attention) {
+  if (!isNaN(ms(attention.hasta))) {
+    return attention.hasta
+  }
+  return !isNaN(ms(attention.desde)) ? attention.desde : undefined
+}
+
+/**
+ * Día local de una fecha, con el mismo criterio que el divisor de mensajes de la conversación.
+ *
+ * @param {string|undefined} date Fecha del evento.
+ * @returns {string|null}
+ */
+function local_day(date) {
+  return isNaN(ms(date)) ? null : new Date(date).toDateString()
+}
+
+/**
+ * Mezcla mensajes y recorridos por hora de cierre, y pliega revisiones vacías consecutivas
+ * solo dentro de un mismo día y sin mensajes intermedios.
+ *
+ * Cada item lleva created_at para reutilizar el divisor de fechas del hilo. Mantiene el orden
+ * de los mensajes ante un empate, antes de las atenciones; la API manda atenciones recientes primero.
+ *
+ * @param {Array<Object>} messages Mensajes del hilo.
+ * @param {Array<Object>} attentions Atenciones de Martín.
+ * @returns {Array<Object>} Items de mensaje, atención y grupo ordenados de antiguos a recientes.
+ */
+export function chronological_timeline(messages, attentions) {
+  /* Primero van los mensajes para resolver empates de hora a su favor mediante el orden estable. */
+  const entries = (messages || []).map(function (message, index) {
+    /* Clave estable para mensajes confirmados y pendientes del operador. */
+    const key = message.id != null ? 'm-' + message.id : message._client_pending ? 'p-' + message._client_pending : 'x-' + index
+    return {
+      type: 'message',
+      key: key,
+      message: message,
+      created_at: isNaN(ms(message.created_at)) ? undefined : message.created_at,
+    }
+  })
+
+  /* La lista de atenciones viene de la más reciente a la más antigua. */
+  ;(attentions || []).slice().reverse().forEach(function (attention) {
+    entries.push({
+      type: 'attention',
+      key: 'martin-' + attention.run_id,
+      attention: attention,
+      created_at: attention_date(attention),
+    })
+  })
+
+  /* Fechas desconocidas al final, sin asignarles una hora ficticia. */
+  entries.sort(function (first, second) {
+    const first_time = ms(first.created_at)
+    const second_time = ms(second.created_at)
+    return (isNaN(first_time) ? Infinity : first_time) - (isNaN(second_time) ? Infinity : second_time)
+  })
+
+  /* El resultado contiene los mensajes y las tandas cerradas de atenciones. */
+  const timeline = []
+  /* Atenciones consecutivas de un mismo día aún pendientes de agrupar. */
+  let pending = []
+
+  /**
+   * Cierra una tanda mediante las reglas de agrupado existentes. La fecha del grupo es la
+   * fecha de cierre de su última atención, siempre dentro del día de la tanda.
+   *
+   * @returns {void}
+   */
+  function flush_pending() {
+    if (!pending.length) {
+      return
+    }
+    /* El agrupador previo recibe las atenciones de más reciente a más antigua. */
+    const grouped = group_empty_attentions({ por_mensaje: {}, al_pie: pending }, pending.slice().reverse()).al_pie
+    grouped.forEach(function (item) {
+      /* Fecha final del item, también cuando el último cierre no tiene hasta válido. */
+      const last_attention = item.type === 'attention' ? item.attention : item.attentions[item.attentions.length - 1]
+      const created_at = attention_date(last_attention)
+      timeline.push(Object.assign({}, item, { created_at: created_at }, item.type === 'empty_group' ? { until: created_at } : {}))
+    })
+    pending = []
+  }
+
+  entries.forEach(function (entry) {
+    /* Una atención de día desconocido o que cruza la medianoche conserva su tarjeta individual. */
+    const day = local_day(entry.created_at)
+    if (entry.type === 'message' || !day || local_day(entry.attention.desde) !== day) {
+      flush_pending()
+      timeline.push(entry)
+      return
+    }
+    /* Una fecha distinta interrumpe el agrupado aunque no haya mensajes aún. */
+    if (pending.length && local_day(attention_date(pending[0])) !== day) {
+      flush_pending()
+    }
+    pending.push(entry.attention)
+  })
+  flush_pending()
+  return timeline
 }
 
 /**
