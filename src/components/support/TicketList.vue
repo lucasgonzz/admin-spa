@@ -141,14 +141,22 @@
             :title="escalation_badge_title(ticket)">
             Necesita tu intervención
           </span>
-          <span
-            v-for="group in mission_groups(ticket) || []"
-            :key="group.type"
-            class="badge rounded-pill support-mission-badge"
-            :class="group.completed === group.total ? 'support-mission-badge--completed' : 'support-mission-badge--started'"
-            :title="mission_count_title(group)">
-            {{ group.label }} {{ group.total }} ({{ group.completed }})
-          </span>
+          <!-- Cada badge de grupo abre el historial de misiones; el clic y Enter/Espacio no deben
+               seleccionar el ticket de la fila (por eso detienen el evento). -->
+          <template v-for="group in mission_groups(ticket) || []" :key="group.type">
+            <button
+              type="button"
+              class="badge rounded-pill support-mission-badge support-mission-badge--button"
+              :class="group.completed === group.total ? 'support-mission-badge--completed' : 'support-mission-badge--started'"
+              :title="mission_count_title(group)"
+              :aria-label="'Ver el historial de misiones ' + group.label.toLowerCase() + ' del ticket ' + ticket.id + ': ' + mission_count_title(group)"
+              aria-haspopup="dialog"
+              @click.stop="open_mission_history($event, ticket, group)"
+              @keydown.enter.stop
+              @keydown.space.stop>
+              {{ group.label }} {{ group.total }} ({{ group.completed }})
+            </button>
+          </template>
           <span
             v-if="ticket_mission(ticket)"
             class="badge rounded-pill support-mission-badge"
@@ -170,6 +178,11 @@
         </small>
       </div>
     </div>
+    <!-- Historial de misiones: fuera del v-for de filas para que sus eventos no lleguen a ninguna fila. -->
+    <mission-history
+      v-model:show="history_open"
+      :ticket_id="history_ticket_id"
+      :initial_type="history_type" />
     <teleport to="body">
       <div v-if="ticket_menu" class="support-ticket-menu-overlay"
         @click.self="ticket_menu = null"
@@ -199,6 +212,7 @@
 <script>
 import moment from 'moment'
 import MessageTicks from '@/components/support/MessageTicks.vue'
+import MissionHistory from '@/components/support/mission-history/Index.vue'
 import { client_display_name, contact_display_name, agent_is_off_on_open_ticket, last_message_author } from '@/utils/support_ticks'
 import { ticket_heading, ticket_title, ticket_summary } from '@/utils/support_ticket_title'
 import { normalize_ticket_search, ticket_matches_search } from '@/utils/support_ticket_search'
@@ -209,6 +223,7 @@ export default {
   name: 'SupportTicketList',
   components: {
     MessageTicks,
+    MissionHistory,
   },
   props: {
     tickets: { type: Array, default: () => [] },
@@ -229,9 +244,27 @@ export default {
   },
   emits: ['select-ticket', 'create-ticket', 'close-ticket', 'pin-ticket', 'mark-unread'],
   data() {
-    return { ticket_menu: null, ticket_order: new Map(), search_query: '' }
+    return {
+      ticket_menu: null,
+      ticket_order: new Map(),
+      search_query: '',
+      // Historial de misiones: abierto, ticket, pestaña inicial y badge al que vuelve el foco.
+      history_open: false,
+      history_ticket_id: null,
+      history_type: 'bug',
+      history_trigger: null,
+    }
   },
   watch: {
+    /** Al cerrar el historial, el foco vuelve al badge que lo abrió (si sigue en pantalla). */
+    history_open(is_open) {
+      if (is_open) return
+      const trigger = this.history_trigger
+      this.history_trigger = null
+      this.$nextTick(() => {
+        if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true })
+      })
+    },
     search_query() {
       if (this.$refs.ticket_list) this.$refs.ticket_list.scrollTop = 0
     },
@@ -271,6 +304,19 @@ export default {
     mission_groups,
     mission_count_title,
     ticket_heading,
+    /**
+     * Abre el historial de misiones en la pestaña del badge pulsado.
+     *
+     * @param {Event} event Clic (o Enter/Espacio) sobre el badge.
+     * @param {Object} ticket Ticket de la fila.
+     * @param {{type: string}} group Grupo del badge (`bug` o `funcionalidad`).
+     */
+    open_mission_history(event, ticket, group) {
+      this.history_trigger = event.currentTarget
+      this.history_ticket_id = ticket.id
+      this.history_type = group.type
+      this.history_open = true
+    },
     clear_search() {
       this.search_query = ''
       this.$refs.ticket_search.focus()
@@ -804,6 +850,16 @@ export default {
   line-height: 1.2;
   padding: 0.3em 0.55em;
   border: 1px solid transparent;
+}
+
+.support-mission-badge--button {
+  cursor: pointer;
+  min-height: 24px;
+}
+
+.support-mission-badge--button:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
 }
 
 .support-mission-badge--pending {
