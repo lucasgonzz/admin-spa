@@ -5,7 +5,7 @@
       <header class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <strong class="mission-history-text">{{ title }}</strong>
         <span class="badge text-bg-light border">{{ status_label }}</span>
-        <span class="small text-body-secondary">Desarrollada por <strong>{{ runner_text }}</strong></span>
+        <span v-if="runner_text" class="small text-body-secondary">{{ runner_text }}</span>
       </header>
 
       <!-- Lo importante primero: qué se hizo. -->
@@ -31,7 +31,7 @@
         <p class="mb-1 small mission-history-text">{{ delivery.text }}</p>
         <p class="mb-0 small mission-history-text">
           <span class="fw-semibold">Aviso por mail:</span>
-          <span class="badge ms-1" :class="delivery.notice.sent ? 'text-bg-success' : 'text-bg-warning'">{{ delivery.notice.sent ? 'Sí' : 'No' }}</span>
+          <span v-if="delivery.notice.badge" class="badge ms-1" :class="badge_class(delivery.notice.badge.tone)">{{ delivery.notice.badge.label }}</span>
           {{ delivery.notice.text }}
         </p>
         <details v-if="delivery.notice_body" class="small mt-1">
@@ -58,7 +58,7 @@
 
 <script>
 import { mission_status_label } from '@/utils/support_missions'
-import { runner_label, mission_stages, done_summary, delivery_summary, notice_summary } from '@/utils/support_mission_history'
+import { runner_line, mission_stages, done_summary, delivery_summary, notice_summary } from '@/utils/support_mission_history'
 
 /**
  * Tarjeta de una misión del historial. Todo el texto va por interpolación, sin HTML crudo.
@@ -69,6 +69,12 @@ export default {
     /** Misión tal como la devuelve `GET support-ticket/{id}/missions`. */
     mission: { type: Object, required: true },
   },
+  methods: {
+    /** Clase de Bootstrap según el tono de la insignia (verde, amarillo o neutro). */
+    badge_class(tone) {
+      return { success: 'text-bg-success', warning: 'text-bg-warning' }[tone] || 'text-bg-secondary'
+    },
+  },
   computed: {
     /** «Correctiva #81» o «Funcionalidad #80». */
     title() {
@@ -77,7 +83,7 @@ export default {
     /** Estado del desarrollo en palabras. */
     status_label() { return mission_status_label(this.mission) },
     /** Quién la desarrolló. */
-    runner_text() { return runner_label(this.mission.runner) },
+    runner_text() { return runner_line(this.mission) },
     /** Qué se hizo (o aviso de que no quedó registrado). */
     done() { return done_summary(this.mission) },
     /** Etapas con fecha. */

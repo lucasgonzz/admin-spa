@@ -60,23 +60,15 @@ export default {
     tabs() { return mission_tab_counts(this.missions) },
     /** Misiones de la pestaña vigente. */
     visible_missions() { return missions_of_type(this.missions, this.active_type) },
+    /** Cambia al abrir, al cerrar o al pasar a otro ticket: dispara una única consulta. */
+    request_key() { return this.show ? 'open:' + this.ticket_id : 'closed' },
   },
   watch: {
-    show(is_open) {
-      if (is_open) {
-        this.active_type = this.initial_type
-        this.load()
-      } else {
-        // Al cerrar se invalida cualquier respuesta en vuelo.
-        this.consulta++
-      }
-    },
-    ticket_id() {
+    // Un solo observador: abrir desde otro ticket cambia `show` y `ticket_id` a la vez y debe salir una sola consulta.
+    request_key() {
       if (this.show) { this.active_type = this.initial_type; this.load() }
+      else { this.consulta++ }
     },
-  },
-  mounted() {
-    if (this.show) { this.active_type = this.initial_type; this.load() }
   },
   methods: {
     /** Pide el historial; una respuesta de una consulta anterior no pisa a la última. */

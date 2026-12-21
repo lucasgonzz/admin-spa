@@ -67,6 +67,20 @@ export function runner_label(runner) {
 }
 
 /**
+ * Línea de «quién la desarrolla» según el estado; null si no hay nada que decir
+ * (misión sin empezar, o en curso sin corredor registrado).
+ *
+ * @param {Object} mission
+ * @returns {string|null}
+ */
+export function runner_line(mission) {
+  const row = mission || {}
+  const known = row.runner === 'claude_code' || row.runner === 'codex'
+  if (row.status === 'completed') return 'Desarrollada por ' + runner_label(row.runner)
+  return known ? 'A cargo de ' + runner_label(row.runner) : null
+}
+
+/**
  * Etapas de la misión, en orden, con su fecha ya formateada.
  *
  * @param {Object} mission
@@ -90,7 +104,12 @@ export function mission_stages(mission) {
 export function done_summary(mission) {
   const done = (mission && mission.done) || {}
   if (!done.text) {
-    return { text: 'No quedó registrado qué se hizo', label: 'Qué se hizo', empty: true }
+    // Una misión sin terminar no puede decir que «no quedó registrado»: todavía no hay nada que registrar.
+    const status = mission && mission.status
+    const text = status === 'pending' ? 'Todavía no empezó a desarrollarse'
+      : status === 'started' ? 'Está en desarrollo'
+        : 'No quedó registrado qué se hizo'
+    return { text, label: 'Qué se hizo', empty: true }
   }
   const label = done.source === 'client_notice' ? 'Según el texto para el cliente' : 'Qué se hizo'
   return { text: done.text, label, empty: false }
@@ -140,31 +159,35 @@ export function delivery_summary(delivery) {
 export function notice_summary(notice) {
   const row = notice || {}
   const detail = row.detail ? ': ' + row.detail : ''
+  const no = { label: 'No', tone: 'warning' }
+  const pending = { label: 'Pendiente', tone: 'neutral' }
   switch (row.status) {
     case 'sent':
       return {
         sent: true,
+        badge: { label: 'Sí', tone: 'success' },
         text: 'Enviado' + (row.email ? ' a ' + row.email : '') + (row.sent_at ? ' el ' + format_mission_date(row.sent_at) : ''),
       }
     case 'not_included':
-      return { sent: false, text: 'El cliente no recibió el aviso de esta novedad' + detail }
+      return { sent: false, badge: no, text: 'Ningún mail de actualización incluyó esta mejora' + detail }
     case 'not_installed':
-      return { sent: false, text: 'Todavía no se le avisó: aún no está instalada' }
+      return { sent: false, badge: { label: 'Todavía no', tone: 'neutral' }, text: 'Todavía no se le avisó: aún no está instalada' }
     case 'no_email':
-      return { sent: false, text: 'No se envió: el cliente no tiene casilla de mail' }
+      return { sent: false, badge: no, text: 'No se envió: el cliente no tiene casilla de mail' }
     case 'error':
-      return { sent: false, text: 'No se pudo enviar' + detail }
+      return { sent: false, badge: no, text: 'No se pudo enviar' + detail }
     case 'pending':
-      return { sent: false, text: 'Pendiente de enviar' }
+      return { sent: false, badge: pending, text: 'Pendiente de enviar' }
     case 'sending':
-      return { sent: false, text: 'Enviándose ahora' }
+      return { sent: false, badge: pending, text: 'Enviándose ahora' }
     case 'no_news':
-      return { sent: false, text: 'No se envió: no había novedades para contar' }
+      return { sent: false, badge: no, text: 'No se envió: no había novedades para contar' }
     case 'skipped':
-      return { sent: false, text: 'No se envió: se omitió el aviso' }
+      return { sent: false, badge: no, text: 'No se envió: se omitió el aviso' }
     case 'not_applicable':
-      return { sent: false, text: 'No corresponde avisar' }
+      return { sent: false, badge: null, text: 'No corresponde avisar' }
     default:
-      return { sent: false, text: 'Sin datos del aviso' }
+      // «unknown» y cualquier estado nuevo: no se sabe, así que no se afirma Sí ni No.
+      return { sent: false, badge: null, text: 'Sin datos del aviso' }
   }
 }

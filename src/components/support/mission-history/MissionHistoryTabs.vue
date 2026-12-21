@@ -37,4 +37,8 @@ export default {
 /* En teléfono las pestañas quedan en un renglón: si no entran, la tira se desplaza. */
 .mission-history-tabs { overflow-x: auto; overflow-y: hidden; }
 .mission-history-tabs .nav-link { white-space: nowrap; }
+/* A 360 px «Funcionalidades» y su contador no entran con el padding normal: se achica para que no haya barra. */
+@media (max-width: 400px) {
+  .mission-history-tabs .nav-link { padding-left: 0.5rem; padding-right: 0.5rem; }
+}
 </style>
