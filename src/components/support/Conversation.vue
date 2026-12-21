@@ -11,7 +11,7 @@
         <span class="visually-hidden">Cargando mensajes…</span>
       </div>
       <template v-else>
-      <!-- Mensajes agrupados por día con divisor sticky estilo WhatsApp (Hoy / Ayer / día / fecha),
+      <!-- Mensajes y recorridos agrupados por día con divisor sticky estilo WhatsApp (Hoy / Ayer / día / fecha),
            con el mismo marcado que la conversación de leads. -->
       <div class="conversation-messages-flow support-messages-flow">
         <div
@@ -21,9 +21,17 @@
           <div v-if="section.date_label" class="wa-date-divider">
             <span class="wa-date-divider-label">{{ section.date_label }}</span>
           </div>
+          <template v-for="item in section.messages"
+            :key="item.key">
+            <div v-if="item.type !== 'message'" class="support-martin-row">
+              <martin-activity-card v-if="item.type === 'attention'" :atencion="item.attention" />
+              <martin-activity-group v-else :group="item" />
+            </div>
+            <template v-else>
+          <!-- Alias local del mensaje para conservar el marcado de la burbuja y sus acciones. -->
           <div
-            v-for="message in section.messages"
-            :key="message_key(message)"
+            v-for="message in [item.message]"
+            :key="item.key"
             :data-message-id="message.id"
             :class="['support-message-row', message.sender_type == 'admin' ? 'mine' : 'their']">
             <div class="support-message-col">
@@ -346,21 +354,11 @@
                   </span>
                 </template>
               </div>
-              <!-- Recorrido de Martín de la atención que terminó con este mensaje (auditoria-de-martin). -->
-              <template v-for="item in martin_atenciones_bajo(message)" :key="item.key">
-                <martin-activity-card v-if="item.type === 'attention'" :atencion="item.attention" />
-                <martin-activity-group v-else :group="item" />
-              </template>
             </div>
           </div>
+            </template>
+          </template>
         </div>
-      </div>
-      <!-- Atenciones de Martín que no se pueden ubicar bajo un mensaje suyo: al pie del hilo. -->
-      <div v-if="martin_ubicacion.al_pie.length" class="support-martin-al-pie">
-        <template v-for="item in martin_ubicacion.al_pie" :key="item.key">
-          <martin-activity-card v-if="item.type === 'attention'" :atencion="item.attention" />
-          <martin-activity-group v-else :group="item" />
-        </template>
       </div>
       <!-- Aviso de ventana vencida. Va al final del hilo y no en el pie de la pantalla para que
            quede pegado a lo último que se dijo: es la respuesta a "por qué no puedo contestar
@@ -412,7 +410,7 @@ import SupportTemplatePickerModal from '@/components/support/SupportTemplatePick
 import MartinActivityCard from '@/components/support/MartinActivity/MartinActivityCard.vue'
 import MartinActivityGroup from '@/components/support/MartinActivity/MartinActivityGroup.vue'
 import { martin_activity_state, programar_recarga_de_actividad } from '@/utils/martin_activity'
-import { ubicar_atenciones, group_empty_attentions } from '@/utils/martin_activity_layout'
+import { chronological_timeline } from '@/utils/martin_activity_layout'
 import lead_conversation_date_dividers from '@/mixins/lead_conversation_date_dividers'
 import {
   media_type_of,
@@ -500,18 +498,16 @@ export default {
   },
   computed: {
     /**
-     * Dónde va cada atención de Martín (suelta o plegada en un grupo): bajo el último mensaje del soporte de su rango, o al pie.
-     * Solo con la actividad del ticket que está abierto.
+     * Actividad de Martín disponible y correspondiente al ticket actualmente abierto.
      *
-     * @returns {{por_mensaje: Object<string, Array<Object>>, al_pie: Array<Object>}}
+     * @returns {Array<Object>}
      */
-    martin_ubicacion() {
+    martin_atenciones() {
       const estado = this.martin_actividad
       if (this.loading || !estado.cargado || String(estado.ticket_id) !== String(this.active_ticket_id)) {
-        return { por_mensaje: {}, al_pie: [] }
+        return []
       }
-      /* Las revisiones vacías consecutivas del mismo objetivo se pliegan en una sola línea. */
-      return group_empty_attentions(ubicar_atenciones(estado.atenciones, this.messages), estado.atenciones)
+      return estado.atenciones
     },
     /**
      * «ticket:último mensaje»: cuando cambia dentro del mismo ticket, llegó un mensaje nuevo.
@@ -524,24 +520,32 @@ export default {
       return String(this.active_ticket_id) + ':' + (ultimo && ultimo.id != null ? String(ultimo.id) : '')
     },
     /**
-     * Mensajes del hilo para el mixin de divisores de fecha, en el orden en que vienen del store.
+     * Línea cronológica de mensajes y recorridos para el mixin de divisores de fecha.
      *
-     * Los pendientes del operador (`_client_pending`, el optimista de send_message) no traen
-     * `created_at`: sin fecha el mixin los dejaría en una sección sin divisor. Se les completa
-     * la hora local en una copia, sin mutar el store, para que caigan en la sección de hoy.
+     * Los pendientes del operador sin fecha se ubican en el momento actual en una copia
+     * del mensaje. Para los demás mensajes se usa la fecha registrada o la de entrega si
+     * está disponible. Los mensajes de fecha desconocida quedan al final del hilo.
      *
      * @returns {Array<Object>}
      */
     sorted_messages() {
+      /* Mensajes originales del store y hora de los pendientes sin fecha. */
       const list = Array.isArray(this.messages) ? this.messages : []
       const ahora = new Date().toISOString()
-      return list.map(function (message) {
-        const fecha = message && message.created_at ? new Date(message.created_at) : null
+      /* Mensajes con una fecha utilizable, sin modificar los originales. */
+      const dated_messages = list.map(function (message) {
+        const fecha = message.created_at ? new Date(message.created_at) : null
         if (fecha && !isNaN(fecha.getTime())) {
           return message
         }
-        return Object.assign({}, message, { created_at: message.delivered_at || ahora })
+        /* En mensajes sin fecha de creación, la entrega sirve como referencia. */
+        const delivered = message.delivered_at ? new Date(message.delivered_at) : null
+        if (delivered && !isNaN(delivered.getTime())) {
+          return Object.assign({}, message, { created_at: message.delivered_at })
+        }
+        return message._client_pending ? Object.assign({}, message, { created_at: ahora }) : message
       })
+      return chronological_timeline(dated_messages, this.martin_atenciones)
     },
     /**
      * Ticket abierto en el hilo.
@@ -635,7 +639,7 @@ export default {
     /**
      * Si aparecen tarjetas nuevas con el hilo al pie, se mantiene al pie.
      */
-    martin_ubicacion() {
+    martin_atenciones() {
       if (this.cerca_del_pie()) {
         this.schedule_scroll_to_bottom()
       }
@@ -1048,21 +1052,6 @@ export default {
       return String(message.id) + '-' + String(message.ai_auto_send_at || '')
     },
     /**
-     * Clave para v-for: id persistido o token de optimista.
-     */
-    /**
-     * Items de Martín (tarjeta o grupo plegado) que van bajo este mensaje.
-     *
-     * @param {Object} message
-     * @returns {Array<Object>}
-     */
-    martin_atenciones_bajo(message) {
-      if (!message || message.id == null) {
-        return []
-      }
-      return this.martin_ubicacion.por_mensaje[String(message.id)] || []
-    },
-    /**
      * true si el hilo está mirando el final (a menos de 160px del pie).
      *
      * @returns {boolean}
@@ -1073,15 +1062,6 @@ export default {
         return false
       }
       return container.scrollHeight - container.scrollTop - container.clientHeight < 160
-    },
-    message_key(message) {
-      if (message.id != null) {
-        return 'm-' + message.id
-      }
-      if (message._client_pending) {
-        return 'p-' + message._client_pending
-      }
-      return 'x-' + String(Math.random())
     },
     /**
      * Burbuja del operador (incluye fila en envío).
@@ -1562,14 +1542,13 @@ export default {
 </script>
 
 <style scoped>
-/* Tarjetas de Martín que no se pudieron ubicar bajo un mensaje suyo: a la derecha, como el soporte. */
-.support-martin-al-pie {
+/* Tarjetas de Martín entre los mensajes: a la derecha, como el soporte. */
+.support-martin-row {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.35rem;
-  margin: 0 0 8px auto;
-  max-width: 80%;
+  margin-left: auto;
+  width: min(80%, 28rem);
 }
 
 /*

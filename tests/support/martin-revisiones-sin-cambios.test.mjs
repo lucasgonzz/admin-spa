@@ -359,16 +359,15 @@ const grupo_vue = readFileSync(new URL('../../src/components/support/MartinActiv
 const activity = readFileSync(new URL('../../src/utils/martin_activity.js', import.meta.url), 'utf8')
 const layout_fuente = readFileSync(new URL('../../src/utils/martin_activity_layout.js', import.meta.url), 'utf8')
 
-test('CA13: Conversation.vue importa y usa group_empty_attentions y registra MartinActivityGroup', () => {
-	assert.match(conversation, /group_empty_attentions/)
+test('CA13: Conversation.vue usa el hilo cronologico y registra MartinActivityGroup', () => {
+	assert.match(conversation, /chronological_timeline\(/)
 	assert.match(conversation, /import MartinActivityGroup from/)
 	assert.match(conversation, /MartinActivityGroup,/)
 	assert.match(conversation, /<martin-activity-group/)
 })
 
-test('CA13: Conversation.vue itera items con item.key en los dos v-for', () => {
-	const claves = conversation.match(/:key="item\.key"/g) || []
-	assert.equal(claves.length, 2)
+test('CA13: Conversation.vue itera items del hilo cronologico con item.key', () => {
+	assert.match(conversation, /v-for="item in section\.messages"\s*:key="item\.key"/)
 	assert.match(conversation, /item\.type === 'attention'/)
 })
 
