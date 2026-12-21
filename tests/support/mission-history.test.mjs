@@ -89,7 +89,7 @@ test('CA11: el aviso por mail dice sí o no, con fecha, casilla o motivo', () =>
   assert.equal(enviado.sent, true)
   assert.equal(enviado.text, 'Enviado a dueno@ejemplo.com el 21/12/2026 01:30')
   assert.equal(notice_summary({ status: 'not_included' }).sent, false)
-  assert.equal(notice_summary({ status: 'not_included' }).text, 'El cliente no recibió el aviso de esta novedad')
+  assert.equal(notice_summary({ status: 'not_included' }).text, 'Ningún mail de actualización incluyó esta mejora')
   assert.equal(notice_summary({ status: 'not_installed' }).text, 'Todavía no se le avisó: aún no está instalada')
   assert.equal(notice_summary({ status: 'no_email' }).text, 'No se envió: el cliente no tiene casilla de mail')
   assert.equal(notice_summary({ status: 'error', detail: 'SMTP caído' }).text, 'No se pudo enviar: SMTP caído')
