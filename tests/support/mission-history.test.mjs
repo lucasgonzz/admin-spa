@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   format_mission_date, missions_of_type, mission_tab_counts, runner_label, mission_stages,
-  delivery_summary, notice_summary, done_summary,
+  delivery_summary, notice_summary, done_summary, runner_line,
 } from '../../src/utils/support_mission_history.js'
 
 const leer = (ruta) => readFileSync(new URL('../../src/' + ruta, import.meta.url), 'utf8')
@@ -127,4 +127,55 @@ test('CA11: el modal no usa v-html y descarta respuestas viejas', () => {
   assert.match(modal, /consulta/)
   assert.match(modal, /Reintentar/)
   assert.match(modal, /role="tablist"|mission-history-tabs/)
+})
+
+// ---------- Ronda 2 ----------
+test('R2-1: la insignia del aviso sólo dice Sí o No cuando se sabe', () => {
+  const insignia = (status) => notice_summary({ status }).badge
+  assert.deepEqual(insignia('sent'), { label: 'Sí', tone: 'success' })
+  ;['not_included', 'no_email', 'error', 'no_news', 'skipped'].forEach((status) => {
+    assert.deepEqual(insignia(status), { label: 'No', tone: 'warning' }, status)
+  })
+  assert.deepEqual(insignia('pending'), { label: 'Pendiente', tone: 'neutral' })
+  assert.deepEqual(insignia('sending'), { label: 'Pendiente', tone: 'neutral' })
+  assert.deepEqual(insignia('not_installed'), { label: 'Todavía no', tone: 'neutral' })
+  ;['unknown', 'not_applicable', 'algo_nuevo'].forEach((status) => {
+    assert.equal(insignia(status), null, status)
+  })
+  assert.equal(notice_summary(null).badge, null)
+  assert.equal(notice_summary({ status: 'unknown' }).text, 'Sin datos del aviso')
+  assert.equal(notice_summary({ status: 'unknown' }).sent, false)
+})
+
+test('R2-2: una misión sin terminar no dice que no quedó registrado qué se hizo', () => {
+  const sin_texto = { done: { text: null, source: null } }
+  const pendiente = done_summary({ ...sin_texto, status: 'pending' })
+  assert.equal(pendiente.text, 'Todavía no empezó a desarrollarse')
+  assert.equal(pendiente.empty, true)
+  assert.equal(done_summary({ ...sin_texto, status: 'started' }).text, 'Está en desarrollo')
+  assert.equal(done_summary({ ...sin_texto, status: 'completed' }).text, 'No quedó registrado qué se hizo')
+  assert.equal(done_summary({ done: { text: 'Se corrigió', source: 'mission_report' }, status: 'started' }).text, 'Se corrigió')
+})
+
+test('R2-3: la línea de quién la desarrolla depende del estado', () => {
+  assert.equal(runner_line({ status: 'pending', runner: null }), null)
+  assert.equal(runner_line({ status: 'started', runner: null }), null)
+  assert.equal(runner_line({ status: 'started', runner: 'claude_code' }), 'A cargo de Claude Code')
+  assert.equal(runner_line({ status: 'completed', runner: 'codex' }), 'Desarrollada por Codex')
+  assert.equal(runner_line({ status: 'completed', runner: null }), 'Desarrollada por Sin registrar')
+})
+
+test('R2-4: not_included dice exactamente qué pasó', () => {
+  assert.equal(notice_summary({ status: 'not_included' }).text, 'Ningún mail de actualización incluyó esta mejora')
+})
+
+test('R2-5: a 360 px las pestañas bajan el padding para entrar sin barra', () => {
+  const tabs = leer('components/support/mission-history/MissionHistoryTabs.vue')
+  assert.match(tabs, /@media \(max-width: 400px\)[\s\S]*\.nav-link[\s\S]*padding/)
+})
+
+test('R2-6: abrir desde otro ticket pide una sola vez', () => {
+  const modal = leer('components/support/mission-history/Index.vue')
+  assert.doesNotMatch(modal, /\n    ticket_id\(\)/, 'no debe haber un watcher aparte de ticket_id')
+  assert.match(modal, /request_key/)
 })
