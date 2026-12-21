@@ -127,3 +127,43 @@ test('CA3: el componente usa una sola iteracion cronologica para filas de mensaj
 	assert.doesNotMatch(source, /martin_atenciones_bajo\(message\)/)
 	assert.doesNotMatch(source, /martin_ubicacion\.al_pie/)
 })
+
+test('Regresión: pendientes FIFO después de confirmados aun con reloj local atrasado o en retroceso', () => {
+	const confirmed = [
+		message(1, '2026-12-19T13:02:00-03:00'),
+		message(2, '2026-12-19T13:03:00-03:00', 'admin'),
+	]
+	const pending = [
+		{ ...message(undefined, '2026-12-19T13:01:00-03:00', 'admin'), _client_pending: 'primero' },
+		{ ...message(undefined, '2026-12-19T13:05:00-03:00', 'admin'), _client_pending: 'segundo' },
+		{ ...message(undefined, '2026-12-19T13:04:00-03:00', 'admin'), _client_pending: 'tercero' },
+	]
+	const timeline = layout.chronological_timeline(confirmed.concat(pending), [
+		attention('revision-2', '2026-12-19T13:04:00-03:00'),
+		attention('revision-1', '2026-12-19T13:02:30-03:00'),
+	])
+	assert.deepEqual(timeline.map(function (item) { return item.key }), [
+		'm-1', 'martin-revision-1', 'm-2', 'p-primero', 'martin-revision-2', 'p-segundo', 'p-tercero',
+	])
+	assert.equal(Date.parse(timeline[3].created_at), Date.parse(confirmed[1].created_at))
+	assert.equal(Date.parse(timeline[6].created_at), Date.parse(pending[1].created_at))
+	assert.strictEqual(timeline[3].message, pending[0])
+	assert.equal(timeline[3].message.created_at, '2026-12-19T13:01:00-03:00')
+})
+
+test('Regresión: los confirmados conservan el orden del store si dos fechas de servidor se invierten', () => {
+	const messages = [
+		message(1, '2026-12-19T13:02:00-03:00'),
+		message(2, '2026-12-19T13:01:00-03:00', 'admin'),
+		message(3, '2026-12-19T13:04:00-03:00'),
+	]
+	const timeline = layout.chronological_timeline(messages, [
+		attention('despues', '2026-12-19T13:03:00-03:00'),
+		attention('antes', '2026-12-19T13:00:00-03:00'),
+	])
+	assert.deepEqual(labels(timeline), [
+		'recorrido:antes', 'mensaje:1', 'mensaje:2', 'recorrido:despues', 'mensaje:3',
+	])
+	assert.equal(Date.parse(timeline[2].created_at), Date.parse(messages[0].created_at))
+	assert.strictEqual(timeline[2].message, messages[1])
+})
