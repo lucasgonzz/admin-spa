@@ -56,6 +56,19 @@
       </button>
     </template>
 
+    <!-- La reunión y su link, siempre a la vista (no scrollea con los mensajes). -->
+    <template #debajo_del_encabezado>
+      <franja-de-la-reunion
+        v-if="muestra_la_reunion"
+        ref="franja"
+        :reunion="registro_para_marcar.reunion || null"
+        :invitacion="invitacion"
+        :soporta_invitacion="soporta_invitacion"
+        :aviso="aviso_de_la_invitacion"
+        @preparar="abrir_la_invitacion"
+      />
+    </template>
+
     <!-- Los envíos que no salieron («No se mandó: …») van sólo al inicio de la conversación, no al final. -->
     <template #inicio_del_hilo>
       <!-- Fecha de la reunión editable a mano: no le manda nada al lead. -->
@@ -125,6 +138,15 @@
       </div>
     </template>
   </conversation-sidebar>
+
+  <!-- Panel de la invitación por mail, encima de la conversación. -->
+  <invitacion-a-la-reunion
+    v-if="invitando"
+    :cuestionario_id="cuestionario.id"
+    @cerrar="cerrar_la_invitacion"
+    @enviada="al_enviar_la_invitacion"
+    @cambio_la_reunion="al_cambiar_la_reunion"
+  />
 </template>
 
 <script>
@@ -138,6 +160,8 @@ import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
 import FechaDeLaReunion from '../FechaDeLaReunion.vue'
 import GrabacionDeLaReunion from '../GrabacionDeLaReunion.vue'
 import MarcaDelDiagnostico from '../MarcaDelDiagnostico.vue'
+import FranjaDeLaReunion from './FranjaDeLaReunion.vue'
+import InvitacionALaReunion from './InvitacionALaReunion.vue'
 
 /** Cada cuántos milisegundos la conversación abierta vuelve a pedir mensajes nuevos y el estado de los envíos (20 s). */
 const REFRESCO_EN_MS = 20000
@@ -153,7 +177,7 @@ const REFRESCO_EN_MS = 20000
  */
 export default {
   name: 'ConversacionDelDiagnostico',
-  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, FechaDeLaReunion, GrabacionDeLaReunion, MarcaDelDiagnostico },
+  components: { ConversationSidebar, EnvioPorWhatsappWeb, SugerenciaDeRespuesta, ComposerDeWhatsapp, FechaDeLaReunion, GrabacionDeLaReunion, MarcaDelDiagnostico, FranjaDeLaReunion, InvitacionALaReunion },
   props: {
     /** Registro del listado (al menos `id`; con `contacto` el título lleva el nombre sin esperar la respuesta). */
     cuestionario: { type: Object, required: true },
@@ -199,6 +223,12 @@ export default {
       error_de_la_sugerencia: '',
       /** Error de cancelar o reprogramar un envío. */
       error_de_envio_de_tarjeta: '',
+      /** Bloque `invitacion` de la conversación (`ultima`, `sala_cuenta`); null si la API todavía no lo manda. */
+      invitacion: null,
+      /** Está abierto el panel de la invitación. */
+      invitando: false,
+      /** Resultado del último envío de la invitación ('' si no hay). */
+      aviso_de_la_invitacion: '',
       /** Temporizador del refresco periódico. */
       temporizador: null,
     }
@@ -219,6 +249,14 @@ export default {
     /** Registro para los botones de marca: el del servidor (siempre al día) o, antes de que llegue, el que se abrió. */
     registro_para_marcar() {
       return this.registro_del_servidor || this.cuestionario
+    },
+    /** La API informa invitaciones: sin la clave no se muestra ningún botón de invitación. */
+    soporta_invitacion() {
+      return this.invitacion !== null
+    },
+    /** La franja se muestra cuando ya se sabe algo de la reunión (del listado o de la conversación). */
+    muestra_la_reunion() {
+      return this.soporta_invitacion || this.registro_para_marcar.reunion !== undefined
     },
     /** Todos los envíos por WhatsApp Web en orden: el primer contacto y después los manuales. */
     envios() {
@@ -253,10 +291,10 @@ export default {
   methods: {
     /**
      * Refresco periódico en silencio: no se hace con la pestaña oculta ni mientras hay un envío o una sugerencia en vuelo
-     * (la respuesta de ese pedido ya trae el estado nuevo y el refresco lo pisaría).
+     * (la respuesta de ese pedido ya trae el estado nuevo y el refresco lo pisaría), ni con el panel de la invitación abierto.
      */
     refrescar() {
-      if (document.hidden || this.enviando || this.sugiriendo || this.envio_ocupado !== null) {
+      if (document.hidden || this.enviando || this.sugiriendo || this.invitando || this.envio_ocupado !== null) {
         return
       }
       this.recargar_panel()
@@ -290,6 +328,43 @@ export default {
     al_actualizar_la_grabacion(datos) {
       this.$emit('marcado', { cuestionario: datos ? datos.cuestionario : null, mensaje: '' })
     },
+    /** Abre el panel de la invitación. */
+    abrir_la_invitacion() {
+      this.aviso_de_la_invitacion = ''
+      this.invitando = true
+    },
+    /** Cierra el panel y devuelve el foco al botón de la franja. */
+    cerrar_la_invitacion() {
+      const self = this
+      this.invitando = false
+      this.$nextTick(function () {
+        if (self.$refs.franja) {
+          self.$refs.franja.enfocar_accion()
+        }
+      })
+    },
+    /**
+     * Salió la invitación: cierra, lo dice en la franja, vuelve a leer la conversación y avisa al módulo.
+     *
+     * @param {{mensaje: string, cuestionario: (Object|null)}} datos Lo que emitió el panel.
+     */
+    al_enviar_la_invitacion(datos) {
+      this.cerrar_la_invitacion()
+      this.aviso_de_la_invitacion = datos.mensaje
+      this.recargar_panel()
+      this.$emit('marcado', { cuestionario: datos.cuestionario, mensaje: datos.mensaje })
+    },
+    /**
+     * El envío falló pero pudo haber cambiado la reunión (o la sala): se refresca sin cerrar el panel.
+     *
+     * @param {{cuestionario: (Object|null)}} datos Lo que emitió el panel.
+     */
+    al_cambiar_la_reunion(datos) {
+      this.recargar_panel()
+      if (datos.cuestionario) {
+        this.$emit('marcado', { cuestionario: datos.cuestionario, mensaje: '' })
+      }
+    },
     /** Le pide al panel que vuelva a leer la conversación sin vaciarla ni mostrar errores. */
     recargar_panel() {
       /** Panel montado (no existe un instante antes de montarse). */
@@ -310,6 +385,7 @@ export default {
       this.primer_contacto = cuerpo.primer_contacto || null
       this.envios_web = Array.isArray(cuerpo.envios_web) ? cuerpo.envios_web : []
       this.worker = cuerpo.worker || null
+      this.invitacion = cuerpo.invitacion || null
       this.contacto_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.contacto ? cuerpo.cuestionario.contacto : null
       this.registro_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.id ? cuerpo.cuestionario : null
       // Un pedido de sugerencia en vuelo manda: su respuesta es la que vale; la del refresco se toma sólo si no hay uno.
