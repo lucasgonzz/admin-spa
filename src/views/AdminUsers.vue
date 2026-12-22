@@ -379,10 +379,10 @@
               </div>
             </div>
 
-            <!-- Panel de Google Calendar: solo al editar un admin con is_closer = true -->
-            <div v-if="editing_admin && form.is_closer" class="mt-4">
+            <!-- Panel de Google Calendar: al editar un closer o el propio usuario -->
+            <div v-if="editing_admin && (form.is_closer || es_el_propio_usuario)" class="mt-4">
               <hr />
-              <calendar-connection-panel :admin="editing_admin" />
+              <calendar-connection-panel :admin="editing_admin" :propio="es_el_propio_usuario" />
             </div>
 
             <!-- Error genérico del formulario -->
@@ -416,7 +416,7 @@ import CalendarConnectionPanel from '@/components/admin/CalendarConnectionPanel.
  * Vista principal de gestión de usuarios admin (equipo interno de ComercioCity).
  *
  * Permite crear, editar y eliminar usuarios. Si el admin editado tiene is_closer = true,
- * muestra el panel de conexión de Google Calendar para que configure su disponibilidad.
+ * o es el usuario logueado, muestra el panel de conexión de Google Calendar.
  */
 export default {
   name: 'ViewAdminUsers',
@@ -468,6 +468,18 @@ export default {
       /** Indica si se está guardando el formulario. */
       saving: false,
     }
+  },
+
+  computed: {
+    /**
+     * El admin que se está editando es el que está logueado: cada uno puede conectar su propio calendario.
+     *
+     * @returns {boolean}
+     */
+    es_el_propio_usuario() {
+      return !!(this.editing_admin && this.$store.state.auth.admin &&
+        String(this.editing_admin.id) === String(this.$store.state.auth.admin.id))
+    },
   },
 
   created() {

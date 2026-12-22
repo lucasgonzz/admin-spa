@@ -1,7 +1,7 @@
 <template>
   <!--
-    Panel de conexión Google Calendar para admins closers.
-    Solo se muestra contenido completo si el admin tiene is_closer = true.
+    Panel de conexión Google Calendar para admins closers y para el propio usuario.
+    Sólo se muestra contenido completo si el admin tiene is_closer = true o si es el que está logueado (prop `propio`).
     Gestiona el flujo OAuth: conectar → elegir calendario → estado activo → desconectar.
   -->
   <div class="calendar-connection-panel">
@@ -13,15 +13,19 @@
     </h6>
 
     <!-- Aviso cuando el admin no es closer -->
-    <div v-if="!admin || !admin.is_closer" class="text-muted small">
+    <div v-if="!admin || (!admin.is_closer && !propio)" class="text-muted small">
       Activá el flag <strong>Es closer</strong> para conectar un calendario de Google.
     </div>
 
-    <!-- Panel principal: solo para closers -->
+    <!-- Panel principal: closers y el calendario propio -->
     <template v-else>
 
       <!-- Texto explicativo para el usuario -->
-      <p class="text-muted small mb-3">
+      <p v-if="!admin.is_closer" class="text-muted small mb-3">
+        Se usa para crear la sala de Meet de tus reuniones y para saber qué horarios tenés ocupados.
+        No hace falta marcar “Es closer”.
+      </p>
+      <p v-else class="text-muted small mb-3">
         Conectá un calendario de Google dedicado <em>solo para marcar tu disponibilidad</em> —
         no tu calendario personal. Cualquier evento que crees ahí va a bloquear esos horarios
         para que no te agenden demos.
@@ -176,7 +180,7 @@
 import api from '@/utils/axios'
 
 /**
- * Panel de conexión de Google Calendar para admins closers.
+ * Panel de conexión de Google Calendar para admins closers y para el propio usuario.
  *
  * Gestiona el flujo completo. Todas las rutas incluyen el admin_id del prop
  * para que el backend opere sobre el admin objetivo, no sobre el admin logueado:
@@ -196,6 +200,11 @@ export default {
     admin: {
       type: Object,
       default: null,
+    },
+    /** El admin editado es el que está logueado: puede conectar su calendario aunque no sea closer. */
+    propio: {
+      type: Boolean,
+      default: false,
     },
   },
 
@@ -257,11 +266,11 @@ export default {
   watch: {
     /**
      * Recarga el estado cuando cambia el admin mostrado,
-     * o cuando se activa el flag is_closer.
+     * o cuando se activa el flag is_closer (el propio usuario carga sin necesitarlo).
      */
     admin: {
       handler: function (new_admin) {
-        if (new_admin && new_admin.is_closer) {
+        if (new_admin && (new_admin.is_closer || this.propio)) {
           this.load_status()
         }
       },
