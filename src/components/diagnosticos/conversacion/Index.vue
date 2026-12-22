@@ -15,8 +15,8 @@
   >
     <!-- Pedir la sugerencia es siempre a mano: no se arma sola cuando entra un mensaje. -->
     <template #acciones_del_encabezado>
-      <!-- Marca manual y «Tuvo reunión» (sólo íconos para que entren en los 440 px del panel). -->
-      <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto con_reunion @marcado="al_marcar" @reunion="al_marcar" />
+      <!-- Sólo «Tuvo reunión»: «Bueno» / «No sirve» se manejan desde la tabla. -->
+      <marca-del-diagnostico :cuestionario="registro_para_marcar" compacto sin_marca con_reunion @marcado="al_marcar" @reunion="al_marcar" />
       <!-- Fecha de la reunión (U3): abre el formulario debajo del encabezado. -->
       <button
         type="button"

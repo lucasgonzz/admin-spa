@@ -3,11 +3,12 @@
     Menú «Recursos» del compositor (misión diagnostico-embudo-propio, U5): lista la landing, Instagram y los testimonios para nutrir al lead.
     Elegir uno emite `insertar` con `titulo\nurl`; este componente NUNCA manda nada: Lucas revisa el borrador y aprieta Enviar.
     El panel se abre en línea (no flota) para que entre en los 440 px del panel lateral y en teléfono, y se desplaza si la lista es larga.
+    El botón vive dentro de la píldora del compositor; el panel y el editor se dibujan en `destino` (arriba de la píldora, a todo el ancho).
   -->
   <div class="conv-recursos">
     <button
       type="button"
-      class="btn btn-outline-secondary conv-recursos__boton"
+      class="btn btn-sm btn-outline-secondary conv-composer__icono"
       :class="{ active: abierto }"
       :aria-expanded="abierto ? 'true' : 'false'"
       title="Recursos para nutrir al lead"
@@ -15,27 +16,29 @@
       @click="alternar"
     >
       <i class="bi bi-link-45deg" aria-hidden="true" />
-      <span class="ms-1">Recursos</span>
     </button>
 
-    <div v-if="abierto" class="conv-recursos__panel border bg-body p-2 mt-2" role="menu">
-      <p v-if="cargando" class="small text-muted mb-1">Cargando…</p>
-      <p v-if="error" class="small text-danger mb-1">{{ error }}</p>
-      <p v-if="!cargando && !error && !recursos.length" class="small text-muted mb-1">No hay recursos cargados.</p>
+    <!-- Sin `destino` se dibuja acá mismo. -->
+    <teleport :to="destino || 'body'" :disabled="!destino">
+      <div v-if="abierto" class="conv-recursos__panel border bg-body p-2" role="menu">
+        <p v-if="cargando" class="small text-muted mb-1">Cargando…</p>
+        <p v-if="error" class="small text-danger mb-1">{{ error }}</p>
+        <p v-if="!cargando && !error && !recursos.length" class="small text-muted mb-1">No hay recursos cargados.</p>
 
-      <ul v-if="recursos.length" class="list-unstyled mb-1 conv-recursos__lista">
-        <li v-for="recurso in recursos" :key="recurso.id">
-          <button type="button" class="btn btn-link text-start conv-recursos__item" role="menuitem" @click="elegir(recurso)">
-            <span class="conv-recursos__titulo">{{ recurso.titulo }}</span>
-            <span class="small text-muted conv-recursos__url">{{ recurso.url }}</span>
-          </button>
-        </li>
-      </ul>
+        <ul v-if="recursos.length" class="list-unstyled mb-1 conv-recursos__lista">
+          <li v-for="recurso in recursos" :key="recurso.id">
+            <button type="button" class="btn btn-link text-start conv-recursos__item" role="menuitem" @click="elegir(recurso)">
+              <span class="conv-recursos__titulo">{{ recurso.titulo }}</span>
+              <span class="small text-muted conv-recursos__url">{{ recurso.url }}</span>
+            </button>
+          </li>
+        </ul>
 
-      <button type="button" class="btn btn-link btn-sm p-0" @click="editando = true">Editar recursos</button>
-    </div>
+        <button type="button" class="btn btn-link btn-sm p-0" @click="editando = true">Editar recursos</button>
+      </div>
 
-    <editor-de-recursos v-if="editando" :recursos="recursos" @guardado="al_guardar" @cerrar="editando = false" />
+      <editor-de-recursos v-if="editando" :recursos="recursos" @guardado="al_guardar" @cerrar="editando = false" />
+    </teleport>
   </div>
 </template>
 
@@ -52,6 +55,10 @@ import EditorDeRecursos from './EditorDeRecursos.vue'
 export default {
   name: 'RecursosDelCompositor',
   components: { EditorDeRecursos },
+  props: {
+    /** Elemento donde se dibujan el panel y el editor (null: en el lugar). */
+    destino: { type: Object, default: null },
+  },
   emits: ['insertar'],
   data() {
     return {
@@ -118,7 +125,7 @@ export default {
 
 <style scoped>
 .conv-recursos {
-  min-width: 0;
+  flex: 0 0 auto;
 }
 .conv-recursos__lista {
   max-height: 40vh;
@@ -137,9 +144,8 @@ export default {
 .conv-recursos__url {
   display: block;
 }
-/* Botón de 44 px de alto en teléfono para que se toque con el dedo. */
+/* Ítems de 44 px de alto en teléfono para que se toquen con el dedo. */
 @media (max-width: 767.98px) {
-  .conv-recursos__boton,
   .conv-recursos__item {
     min-height: 44px;
   }
