@@ -24,6 +24,18 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 const ACLARACION_DE_ENVIADA = 'Recibido por el servidor de correo; no confirma que la haya abierto.'
 
 /**
+ * Errores de la API (textos literales) que no permiten decir «La invitación no salió»: en el primero el mail salió y
+ * en el segundo no se sabe. Se muestran solos.
+ */
+const ERRORES_QUE_NO_AFIRMAN_QUE_NO_SALIO = [
+	'El mail salió, pero no se pudo registrar el envío.',
+	'Se cortó antes de terminar: no sabemos si el mail salió.',
+]
+
+/** Aviso de la API cuando no hay ningún calendario conectado para crear la sala. */
+const AVISO_SIN_CALENDARIO = 'No hay un Google Calendar conectado para crear la sala.'
+
+/**
  * Parte una fecha de la API en hora de Argentina.
  *
  * @param {string|null|undefined} valor Fecha ISO con zona o `AAAA-MM-DD HH:MM` (ya en hora argentina).
@@ -155,7 +167,9 @@ export function linea_de_la_invitacion(ultima) {
 	}
 	if (ultima.estado === 'fallida') {
 		/** Motivo que guardó la API. */
-		const fallo = 'La invitación no salió' + (ultima.error ? ': ' + ultima.error : '.')
+		const fallo = ERRORES_QUE_NO_AFIRMAN_QUE_NO_SALIO.indexOf(ultima.error) !== -1
+			? ultima.error
+			: 'La invitación no salió' + (ultima.error ? ': ' + ultima.error : '.')
 		return { texto: fallo, titulo: fallo, tono: 'error' }
 	}
 	if (ultima.estado === 'enviando') {
@@ -198,6 +212,17 @@ export function leer_preparada(respuesta) {
 		avisos: avisos,
 		frase: datos.frase || '',
 	}
+}
+
+/**
+ * Indica si la sala se pega a mano porque no hay calendario conectado. Con Google conectado que falló, el modo pasa a
+ * «pegar» sin ese aviso, y ofrecer conectarlo sería falso.
+ *
+ * @param {Object} avisos Avisos de `preparar` agrupados por campo.
+ * @returns {boolean}
+ */
+export function falta_conectar_calendario(avisos) {
+	return ((avisos && avisos.sala) || []).indexOf(AVISO_SIN_CALENDARIO) !== -1
 }
 
 /**

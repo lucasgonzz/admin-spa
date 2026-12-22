@@ -101,7 +101,7 @@
                 <a class="invitacion__enlace" href="https://meet.google.com/new" target="_blank" rel="noopener noreferrer">
                   Crear una sala en Google Meet
                 </a>
-                <router-link class="invitacion__enlace" to="/usuarios-admin" target="_blank">
+                <router-link v-if="falta_calendario" class="invitacion__enlace" to="/usuarios-admin" target="_blank">
                   Para que se cree sola, conectá tu Google Calendar en Usuarios
                 </router-link>
               </template>
@@ -140,6 +140,7 @@ import {
   cuerpo_de_la_vista_previa,
   cuerpo_del_envio,
   errores_por_campo,
+  falta_conectar_calendario,
   leer_preparada,
   preparar_intento,
   puede_enviar,
@@ -204,6 +205,10 @@ export default {
     /** Base de los pedidos del diagnóstico. */
     url() {
       return '/cuestionarios/' + this.cuestionario_id
+    },
+    /** No hay calendario conectado: se ofrece conectarlo. */
+    falta_calendario() {
+      return falta_conectar_calendario(this.avisos)
     },
     /** «Enviar invitación» se puede apretar. */
     habilitado() {
