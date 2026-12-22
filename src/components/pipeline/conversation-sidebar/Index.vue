@@ -6,7 +6,7 @@
     en teléfono. Esc o × lo cierran antes que la ficha.
 
     Reutilizable (misión diagnostico-whatsapp-auto): con `fuente_url` el panel lee de esa URL en vez de la de la ficha,
-    sin pestañas ni enlace, y ofrece los slots `inicio_del_hilo` (antes de los mensajes), `final_del_hilo` (al final de los mensajes) y `pie` (debajo del cuerpo).
+    sin pestañas ni enlace, y ofrece los slots `debajo_del_encabezado` (fijo, no scrollea), `inicio_del_hilo` (antes de los mensajes), `final_del_hilo` (al final de los mensajes) y `pie` (debajo del cuerpo).
   -->
   <teleport to="body">
     <aside class="pl-conv-panel" :style="{ zIndex: panel_z_index }" role="dialog" aria-label="Conversación de WhatsApp">
@@ -35,6 +35,9 @@
           </button>
         </div>
       </header>
+
+      <!-- Franja propia de quien monta el panel, fuera del scroll (p. ej. la reunión en Diagnósticos). -->
+      <slot name="debajo_del_encabezado" />
 
       <div ref="scroll_el" class="pl-conv-panel__body">
         <div v-if="can_load_older_page" class="pl-conv-panel__older">
