@@ -10,7 +10,7 @@
   -->
   <teleport to="body">
     <aside class="pl-conv-panel" :style="{ zIndex: panel_z_index }" role="dialog" aria-label="Conversación de WhatsApp">
-      <header class="pl-conv-panel__header">
+      <header class="pl-conv-panel__header" :class="{ 'pl-conv-panel__header--sin-pestanas': con_fuente_propia }">
         <div class="pl-conv-panel__title-row">
           <h6 class="pl-conv-panel__title">{{ title }}</h6>
           <router-link v-if="link" :to="link.route" class="pl-conv-panel__link" @click="$emit('close')">{{ link.texto }}</router-link>
@@ -393,6 +393,11 @@ export default {
   padding: 0.6rem 0.75rem 0;
   background: var(--color-bg-primary, #fff);
   border-bottom: 1px solid var(--color-border-secondary);
+}
+
+/* Sin pestañas (fuente propia) no hay nada que cierre el header por abajo: mismo aire que arriba. */
+.pl-conv-panel__header--sin-pestanas {
+  padding-bottom: 0.6rem;
 }
 
 .pl-conv-panel__title-row {

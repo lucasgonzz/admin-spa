@@ -2,11 +2,12 @@
   <!--
     Marca manual de un diagnóstico: «Bueno» / «No sirve» (el activo resaltado; apretarlo otra vez quita la marca) y, si se pide,
     el interruptor «Tuvo reunión». Marcar Bueno le avisa a Meta que el lead fue bueno (lo hace la API); acá se muestra qué pasó.
-    Se usa en la fila (tabla y tarjeta), en el detalle y en el encabezado de la conversación (modo compacto, sólo íconos).
+    Se usa en la fila (tabla y tarjeta), en el detalle y en el encabezado de la conversación (modo compacto, sólo íconos y
+    sin «Bueno» / «No sirve»: eso Lucas lo maneja desde la tabla).
   -->
   <div class="diagnosticos-marca" :class="{ 'diagnosticos-marca--compacta': compacto }" @click.stop @keydown.enter.stop>
     <div class="d-flex flex-wrap align-items-center gap-1">
-      <div class="btn-group" role="group" aria-label="Marcar el diagnóstico">
+      <div v-if="!sin_marca" class="btn-group" role="group" aria-label="Marcar el diagnóstico">
         <button
           type="button"
           class="btn btn-sm diagnosticos-marca__boton"
@@ -94,6 +95,8 @@ export default {
     cuestionario: { type: Object, required: true },
     /** Versión angosta: sólo íconos (encabezado de la conversación). */
     compacto: { type: Boolean, default: false },
+    /** Oculta «Bueno» / «No sirve» (encabezado de la conversación). */
+    sin_marca: { type: Boolean, default: false },
     /** Muestra también el interruptor «Tuvo reunión». */
     con_reunion: { type: Boolean, default: false },
     /** Repite acá el mensaje de lo que pasó con Meta (en la fila no: lo muestra el módulo). */
