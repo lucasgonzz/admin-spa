@@ -160,7 +160,7 @@ export function texto_del_estado_de_la_grabacion(grabacion) {
     return 'El bot está en la videollamada. Si espera en la sala, admitilo.'
   }
   if (grabacion.estado === 'procesando') {
-    return 'La reunión terminó: se está transcribiendo y resumiendo.'
+    return 'La reunión terminó: se está transcribiendo.'
   }
   if (grabacion.estado === 'lista') {
     return 'Transcripción lista.'
