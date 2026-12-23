@@ -187,17 +187,14 @@
       </span>
     </div>
 
-    <!-- Panel de resumen de la llamada del closer (generado por Recall.ai + Claude) -->
+    <!-- Resumen de una llamada vieja del closer (las nuevas ya no se resumen: ver sus transcripciones abajo) -->
     <call-summary-panel v-if="call_summary_vigente" :call_summary="call_summary_vigente" />
 
-    <!-- Estado vacío de llamada: el lead tiene demo_summary pero el closer todavía no llamó -->
-    <div
-      v-else-if="record && record.demo_summary"
-      class="text-center py-3 text-muted border rounded-3 mt-3"
-    >
-      <i class="bi bi-telephone d-block mb-2" style="font-size: 1.5rem"></i>
-      <p class="small mb-0">El resumen de la llamada del closer aún no está disponible.</p>
-    </div>
+    <!--
+      Videos y transcripciones de las videollamadas: fuera de los v-if del resumen, porque las llamadas nuevas no tienen resumen.
+      Sin nada grabado el componente no muestra nada.
+    -->
+    <videos-de-la-videollamada v-if="record && record.id" class="mt-3" :lead_id="record.id" :con_transcripciones="true" />
 
   </div>
 </template>
@@ -205,6 +202,7 @@
 <script>
 /* Componente que muestra el resumen de la llamada del closer (call_summary JSON) */
 import CallSummaryPanel from './CallSummaryPanel.vue'
+import VideosDeLaVideollamada from '@/components/lead/VideosDeLaVideollamada.vue'
 
 /**
  * Tab "Resumen" del modal de lead.
@@ -223,6 +221,8 @@ export default {
   components: {
     /* Panel de resumen de llamada del closer generado por Recall.ai + Claude */
     CallSummaryPanel,
+    /* Videos y transcripciones de las videollamadas que grabó el bot */
+    VideosDeLaVideollamada,
   },
 
   props: {

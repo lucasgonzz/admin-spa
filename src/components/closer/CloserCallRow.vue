@@ -51,6 +51,31 @@
       </BaseModal>
     </div>
 
+    <!--
+      Video de la llamada (sólo si se le mandó el bot). El componente se monta recién al abrir el modal: un pedido por fila al
+      cargar el panel agotaría el tope de pedidos por minuto.
+    -->
+    <div v-if="call.recall_bot_id" class="mt-2">
+      <button
+        type="button"
+        class="btn btn-link btn-sm p-0 text-decoration-none"
+        @click="open_video"
+      >
+        <i class="bi bi-chevron-right me-1" aria-hidden="true" />
+        Video de la llamada
+      </button>
+      <BaseModal
+        :show="video_expanded"
+        title="Video de la llamada"
+        size="lg"
+        @update:show="v => video_expanded = v"
+        @close="video_expanded = false"
+      >
+        <videos-de-la-videollamada v-if="video_expanded" :lead_id="lead_id" :lead_call_id="call.id" @cargado="video_count = $event" />
+        <p v-if="video_count === 0" class="small text-muted mb-0">Todavía no hay video guardado de esta llamada.</p>
+      </BaseModal>
+    </div>
+
     <!-- Toggle transcripción completa (solo si existe): abre modal en vez de expandir inline -->
     <div v-if="call.transcript" class="mt-2">
       <button
@@ -111,12 +136,13 @@
 import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
 import CloserPartnerRow from './CloserPartnerRow.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import VideosDeLaVideollamada from '@/components/lead/VideosDeLaVideollamada.vue'
 import { with_authuser } from '@/utils/meet'
 import { copy_text_to_clipboard } from '@/utils/version_notification_clipboard'
 
 /**
  * Fila de una llamada del closer con un lead, dentro de la sección "Seguimiento".
- * Muestra fecha, estado, resumen y transcripción colapsables, socios propios de la
+ * Muestra fecha, estado, resumen (en las llamadas viejas), video y transcripción, socios propios de la
  * llamada, y acciones (unirse a Meet / mandar bot manualmente).
  */
 export default {
@@ -126,6 +152,7 @@ export default {
     CallSummaryPanel,
     CloserPartnerRow,
     BaseModal,
+    VideosDeLaVideollamada,
   },
 
   emits: ['partner-click'],
@@ -149,6 +176,10 @@ export default {
       summary_expanded: false,
       /** Controla visibilidad del modal de transcripción completa de esta llamada. */
       transcript_expanded: false,
+      /** Controla visibilidad del modal del video de esta llamada. */
+      video_expanded: false,
+      /** Cantidad de videos que trajo el modal; null mientras no respondió (no se anuncia «no hay» antes de saberlo). */
+      video_count: null,
       /** true mientras se muestra el feedback "Copiado" tras copiar la transcripción. */
       copied_feedback: false,
       /** Id del setTimeout que apaga el feedback, para poder cancelarlo si se copia de nuevo. */
@@ -247,6 +278,11 @@ export default {
      */
     on_send_bot() {
       this.$store.dispatch('closer/send_bot_for_call', { lead_id: this.lead_id, call_id: this.call.id })
+    },
+    /** Abre el modal del video; el contador vuelve a «sin respuesta» para no mostrar el dato de la vez anterior. */
+    open_video() {
+      this.video_count = null
+      this.video_expanded = true
     },
     /**
      * Copia la transcripción completa al portapapeles y muestra feedback por 2 segundos.
