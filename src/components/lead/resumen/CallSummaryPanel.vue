@@ -2,8 +2,8 @@
   <!-- Panel de resumen de llamada del closer, generado automáticamente por Recall.ai + Claude -->
   <div v-if="call_summary_parsed" class="call-summary-panel">
 
-    <!-- Header del panel con fecha, duración y badge de escenario de cierre -->
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <!-- Header del panel con fecha, duración y badge de escenario de cierre. Con sólo transcripción no hay nada que encabezar. -->
+    <div v-if="!solo_transcripcion" class="d-flex align-items-center justify-content-between mb-3">
       <span class="small fw-semibold">
         <i class="bi bi-telephone-fill text-primary me-2"></i>
         {{ header_text }}
@@ -25,7 +25,7 @@
     </div>
 
     <!-- Sección 2: Grid de tarjetas con detalles de la llamada -->
-    <div class="row g-3 mb-3">
+    <div v-if="!solo_transcripcion" class="row g-3 mb-3">
 
       <!-- Tarjeta: Lo que planteó el lead -->
       <div v-if="call_summary_parsed.lo_que_planteo_el_lead" class="col-md-6">
@@ -229,6 +229,8 @@
  * será un prompt separado.
  */
 
+import { es_solo_transcripcion } from '@/utils/videos_de_videollamada'
+
 /** Cuánto queda el botón diciendo "Copiado" antes de volver a "Copiar". */
 var COPIADO_MS = 2000
 
@@ -279,6 +281,15 @@ export default {
       }
 
       return null
+    },
+
+    /**
+     * Llamada sin resumen: el objeto sólo trae la transcripción, así que se muestra nada más que el bloque plegable
+     * (sin encabezado ni «Sin determinar»).
+     * @returns {boolean}
+     */
+    solo_transcripcion() {
+      return es_solo_transcripcion(this.call_summary_parsed)
     },
 
     /**
