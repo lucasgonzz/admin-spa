@@ -1,5 +1,5 @@
 <template>
-  <!-- Panel de resumen de llamada del closer, generado automáticamente por Recall.ai + Claude -->
+  <!-- Panel de la llamada del closer: transcripción y, en las viejas, su resumen -->
   <div v-if="call_summary_parsed" class="call-summary-panel">
 
     <!-- Header del panel con fecha, duración y badge de escenario de cierre. Con sólo transcripción no hay nada que encabezar. -->
@@ -220,13 +220,9 @@
 /**
  * Panel visual del resumen de la llamada del closer (call_summary).
  *
- * Muestra el JSON estructurado generado automáticamente por Recall.ai + Claude
- * con escenario de cierre, precio acordado, modificaciones requeridas,
- * módulos de interés y transcripción colapsable.
- *
- * No tiene botón de regeneración: el resumen se genera automáticamente
- * desde el webhook de Recall. Si se quiere permitir regenerarlo manualmente
- * será un prompt separado.
+ * Muestra la transcripción colapsable de una llamada y, en las llamadas viejas, además el JSON
+ * estructurado del resumen (escenario de cierre, precio acordado, modificaciones requeridas y
+ * módulos de interés). Las llamadas nuevas ya no se resumen: sólo traen la transcripción.
  */
 
 import { es_solo_transcripcion } from '@/utils/videos_de_videollamada'
