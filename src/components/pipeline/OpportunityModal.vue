@@ -264,7 +264,7 @@
 
       <!--
         Videos y transcripciones que grabó el bot (misión videollamada-grabar-video): sólo para un lead y fuera de «Videollamada», que depende
-        de `call`. La transcripción de la llamada que ya se muestra arriba se omite. Sin nada grabado no se ve.
+        de `call`. Las transcripciones que ya se leen arriba (última y anterior) se omiten. Sin nada grabado no se ve.
       -->
       <videos-de-la-videollamada
         v-if="opportunity.subject_type === 'lead' && opportunity.lead_id"
@@ -272,7 +272,7 @@
         class="pl-ficha__block"
         :lead_id="opportunity.lead_id"
         :con_transcripciones="true"
-        :omitir_llamada_id="call && call.transcript ? call.id : null"
+        :omitir_llamada_id="llamadas_con_transcripcion_a_la_vista"
       />
 
       <!--
@@ -476,6 +476,7 @@ import NextActionText from '@/components/pipeline/NextActionText.vue'
 import StageTag from '@/components/pipeline/StageTag.vue'
 import SubjectTypeBadge from '@/components/pipeline/SubjectTypeBadge.vue'
 import { es_solo_leads } from '@/utils/solo_leads'
+import { llamadas_ya_mostradas } from '@/utils/videos_de_videollamada'
 import { ORIGENES } from '@/utils/alta_externa'
 import {
   first_error,
@@ -670,6 +671,10 @@ export default {
         return { transcripcion_completa: this.call.transcript }
       }
       return null
+    },
+    /** Ids de las llamadas cuya transcripción ya se lee arriba (no se repiten en la lista). */
+    llamadas_con_transcripcion_a_la_vista() {
+      return llamadas_ya_mostradas(this.call)
     },
     /**
      * Fecha de la llamada anterior cuyo resumen se muestra, o '' si no hay.

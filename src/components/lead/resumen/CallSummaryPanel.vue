@@ -181,7 +181,7 @@
         Acciones de la transcripción: ver/ocultar y copiar, en una fila que envuelve sola en
         teléfono (d-flex + flex-wrap) para que los dos botones nunca se salgan del ancho.
       -->
-      <div class="d-flex flex-wrap gap-2 mb-2">
+      <div class="d-flex flex-wrap gap-2 mb-2 call-summary-panel__acciones">
         <!-- Botón para mostrar/ocultar la transcripción -->
         <button
           type="button"
@@ -416,3 +416,10 @@ export default {
   },
 }
 </script>
+
+<style scoped lang="sass">
+// Botones de la transcripción: 44 px de alto en pantallas táctiles (hasta 1024 px); el escritorio no cambia.
+@media (max-width: 1024px)
+	.call-summary-panel__acciones .btn
+		min-height: 44px
+</style>

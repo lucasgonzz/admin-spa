@@ -115,8 +115,8 @@ export default {
     lead_call_id: { type: [Number, String], default: null },
     /** true para listar también las transcripciones (sólo con `lead_id`). */
     con_transcripciones: { type: Boolean, default: false },
-    /** Llamada cuya transcripción la pantalla ya muestra: no se repite. */
-    omitir_llamada_id: { type: [Number, String], default: null },
+    /** Llamada (o llamadas) cuya transcripción la pantalla ya muestra: no se repite. Los videos no se tocan. */
+    omitir_llamada_id: { type: [Number, String, Array], default: null },
   },
   emits: ['cargado'],
   data() {

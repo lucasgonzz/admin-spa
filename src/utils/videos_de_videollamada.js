@@ -95,19 +95,43 @@ export function hay_que_refrescar(videos) {
 }
 
 /**
- * Transcripciones a listar: saca la de la llamada que la pantalla ya muestra arriba, para no repetirla.
+ * Transcripciones a listar: saca las de las llamadas que la pantalla ya muestra arriba, para no repetirlas.
  *
  * @param {Array<{origen: string, id: number}>|null|undefined} transcripciones Lista de la API.
- * @param {number|null|undefined} omitir_llamada_id Id de la `lead_call` que ya se ve.
+ * @param {number|Array<number>|null|undefined} omitir_llamada_id Id (o ids) de las `lead_calls` que ya se ven.
  * @returns {Array<{origen: string, id: number}>}
  */
 export function transcripciones_para_mostrar(transcripciones, omitir_llamada_id) {
   if (!Array.isArray(transcripciones)) {
     return []
   }
+  /** Ids a omitir, como números (vacío si no hay ninguno). */
+  const omitidas = [].concat(omitir_llamada_id || []).map(Number)
   return transcripciones.filter(function (item) {
-    return !(omitir_llamada_id && item.origen === 'llamada' && Number(item.id) === Number(omitir_llamada_id))
+    return !(item.origen === 'llamada' && omitidas.indexOf(Number(item.id)) !== -1)
   })
+}
+
+/**
+ * Ids de las llamadas cuya transcripción ya se lee en el bloque «Videollamada» de la ficha de la oportunidad: la última (si trae
+ * `transcript`) y la de `previous_summary`, cuando su resumen guarda la transcripción adentro. Si el resumen viejo no la trae,
+ * no se omite: la lista es el único lugar donde se puede leer.
+ *
+ * @param {{id: number, transcript: (string|null), previous_summary: (Object|null)}|null|undefined} call Bloque `call` de la ficha.
+ * @returns {number[]}
+ */
+export function llamadas_ya_mostradas(call) {
+  /** Ids encontrados. */
+  const ids = []
+  if (call && call.transcript) {
+    ids.push(call.id)
+  }
+  /** Llamada anterior que la ficha muestra con su resumen. */
+  const anterior = call ? call.previous_summary : null
+  if (anterior && anterior.call_summary && anterior.call_summary.transcripcion_completa) {
+    ids.push(anterior.id)
+  }
+  return ids
 }
 
 /**

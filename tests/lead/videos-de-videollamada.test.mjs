@@ -263,3 +263,21 @@ test('ningún cartel promete un resumen que ya no se arma', () => {
 	assert.equal(/El resumen de la llamada todavía no está disponible/.test(ficha), false)
 	assert.match(ficha, /v-if="!call\.call_summary && !call\.transcript"[^>]*>La transcripción de la llamada todavía no está disponible\./)
 })
+
+test('la ficha no repite en «Transcripciones» la llamada anterior que ya muestra con su resumen', async () => {
+	const util = await cargar_util()
+	const anterior = { id: 3, call_summary: { transcripcion_completa: 'Lucas: Antes' } }
+	assert.deepEqual(util.llamadas_ya_mostradas({ id: 12, transcript: 'Lucas: Hola', previous_summary: anterior }), [12, 3])
+	assert.deepEqual(util.llamadas_ya_mostradas({ id: 12, transcript: null, previous_summary: anterior }), [3])
+	// Resumen viejo sin transcripción adentro: la lista sigue siendo el único lugar donde leerla.
+	assert.deepEqual(util.llamadas_ya_mostradas({ id: 12, transcript: null, previous_summary: { id: 3, call_summary: { resumen_general: 'x' } } }), [])
+	assert.deepEqual(util.llamadas_ya_mostradas(null), [])
+	const lista = [{ origen: 'llamada', id: 12 }, { origen: 'llamada', id: 3 }, { origen: 'diagnostico', id: 3 }]
+	assert.deepEqual(util.transcripciones_para_mostrar(lista, [12, 3]), [{ origen: 'diagnostico', id: 3 }])
+	assert.match(leer('src/components/pipeline/OpportunityModal.vue'), /llamadas_ya_mostradas\(this\.call\)/)
+})
+
+test('los botones de la transcripción miden 44 px en táctil (hasta 1024 px)', () => {
+	const panel = leer('src/components/lead/resumen/CallSummaryPanel.vue')
+	assert.match(panel, /@media \(max-width: 1024px\)\n\t\.call-summary-panel__acciones \.btn\n\t\tmin-height: 44px/)
+})
