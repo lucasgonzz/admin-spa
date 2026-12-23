@@ -32,8 +32,8 @@ test('texto_del_estado_de_la_grabacion dice en palabras en qué está cada graba
 	const util = await cargar_util()
 	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'programado' }), 'Bot enviado: está por entrar a la videollamada.')
 	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'en_la_llamada' }), 'El bot está en la videollamada. Si espera en la sala, admitilo.')
-	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'procesando' }), 'La reunión terminó: se está transcribiendo y resumiendo.')
-	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'lista' }), 'Transcripción y resumen listos.')
+	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'procesando' }), 'La reunión terminó: se está transcribiendo.')
+	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'lista' }), 'Transcripción lista.')
 	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'error', error: 'El bot no entró a la videollamada' }), 'No se pudo grabar: El bot no entró a la videollamada')
 	assert.equal(util.texto_del_estado_de_la_grabacion({ estado: 'error', error: null }), 'No se pudo grabar: sin detalle.')
 	// Sin grabación o con un estado que no se conoce: nada que decir (nunca un error).

@@ -245,7 +245,7 @@
             <i class="bi bi-camera-video" aria-hidden="true" />Abrir Meet
           </a>
         </div>
-        <p v-if="!call.call_summary" class="text-muted small mb-2">El resumen de la llamada todavía no está disponible.</p>
+        <p v-if="!call.call_summary && !call.transcript" class="text-muted small mb-2">La transcripción de la llamada todavía no está disponible.</p>
         <call-summary-panel v-if="call_summary_para_panel" :call_summary="call_summary_para_panel" />
         <!--
           La última llamada todavía no tiene resumen pero una anterior sí (caso típico de «En
@@ -261,6 +261,19 @@
           <i class="bi bi-person-lines-fill" aria-hidden="true" />Ver el lead
         </router-link>
       </section>
+
+      <!--
+        Videos y transcripciones que grabó el bot (misión videollamada-grabar-video): sólo para un lead y fuera de «Videollamada», que depende
+        de `call`. Las transcripciones que ya se leen arriba (última y anterior) se omiten. Sin nada grabado no se ve.
+      -->
+      <videos-de-la-videollamada
+        v-if="opportunity.subject_type === 'lead' && opportunity.lead_id"
+        :key="'videos-' + opportunity.lead_id"
+        class="pl-ficha__block"
+        :lead_id="opportunity.lead_id"
+        :con_transcripciones="true"
+        :omitir_llamada_id="llamadas_con_transcripcion_a_la_vista"
+      />
 
       <!--
         Próximo contacto acordado (misión leads-referidos-compromisos, E2): sólo para un lead. Juan lo ve, lo reprograma y lo cancela.
@@ -456,12 +469,14 @@ import PruebaEnFicha from '@/components/prueba/PruebaEnFicha.vue'
 import ConversationChannels from '@/components/pipeline/ConversationChannels.vue'
 import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
 import GrabacionDeLlamada from '@/components/lead/GrabacionDeLlamada.vue'
+import VideosDeLaVideollamada from '@/components/lead/VideosDeLaVideollamada.vue'
 import MoveModal from '@/components/pipeline/MoveModal.vue'
 import RegistrarLlamadaModal from '@/components/lead/RegistrarLlamadaModal.vue'
 import NextActionText from '@/components/pipeline/NextActionText.vue'
 import StageTag from '@/components/pipeline/StageTag.vue'
 import SubjectTypeBadge from '@/components/pipeline/SubjectTypeBadge.vue'
 import { es_solo_leads } from '@/utils/solo_leads'
+import { llamadas_ya_mostradas } from '@/utils/videos_de_videollamada'
 import { ORIGENES } from '@/utils/alta_externa'
 import {
   first_error,
@@ -525,7 +540,7 @@ const ETIQUETAS_DE_ACTIVIDAD = {
  */
 export default {
   name: 'PipelineOpportunityModal',
-  components: { BaseModal, CallSummaryPanel, CompromisoVigente, CuestionarioCard, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, PruebaEnFicha, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge },
+  components: { BaseModal, CallSummaryPanel, CompromisoVigente, CuestionarioCard, ConversationChannels, ConversationSidebar, GrabacionDeLlamada, MoveModal, PruebaEnFicha, RegistrarLlamadaModal, NextActionText, StageTag, SubjectTypeBadge, VideosDeLaVideollamada },
   props: {
     /** Visibilidad del modal. */
     show: { type: Boolean, default: true },
@@ -636,8 +651,8 @@ export default {
     /**
      * Lo que se le pasa a `CallSummaryPanel`: el resumen si existe; si no, la transcripción cruda
      * envuelta como `transcripcion_completa`, así el panel muestra solo el bloque plegable con
-     * "Copiar". Es el caso en que el resumen no se pudo generar y Tomás más necesita leer la
-     * llamada; la API manda `transcript` justamente para eso. Sin ninguna de las dos, null.
+     * "Copiar". Es el caso normal desde que las llamadas ya no se resumen; la API manda
+     * `transcript` justamente para eso. Sin ninguna de las dos, null.
      * @returns {Object|string|null}
      */
     call_summary_para_panel() {
@@ -656,6 +671,10 @@ export default {
         return { transcripcion_completa: this.call.transcript }
       }
       return null
+    },
+    /** Ids de las llamadas cuya transcripción ya se lee arriba (no se repiten en la lista). */
+    llamadas_con_transcripcion_a_la_vista() {
+      return llamadas_ya_mostradas(this.call)
     },
     /**
      * Fecha de la llamada anterior cuyo resumen se muestra, o '' si no hay.

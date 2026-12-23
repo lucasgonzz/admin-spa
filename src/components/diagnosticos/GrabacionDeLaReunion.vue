@@ -1,9 +1,9 @@
 <template>
   <!--
     Grabación de la videollamada de un diagnóstico con el bot de Recall (misión diagnostico-embudo-propio, U4). Lucas aprieta «Enviar bot a la videollamada»
-    (si la reunión no tiene link, pega uno acá) y el bot entra, transcribe y resume; con una reunión futura puede programarlo para su hora («Programar para la
+    (si la reunión no tiene link, pega uno acá) y el bot entra, graba el video y transcribe; con una reunión futura puede programarlo para su hora («Programar para la
     reunión») o mandarlo ya («Mandar ahora»), y un bot programado o en la llamada se puede cancelar o sacar. Muestra el estado en palabras, el error si lo hubo y, con la grabación
-    lista, el resumen (el panel de resumen de llamada que ya existe) con la transcripción plegada. Mientras el bot no termine, se vuelve a pedir cada 20 s.
+    lista, la transcripción plegada (con el panel de resumen de llamada, que en las grabaciones viejas muestra además su resumen) y el video. Mientras el bot no termine, se vuelve a pedir cada 20 s.
     Se usa en el detalle y en el encabezado de la conversación.
   -->
   <div class="diagnosticos-grabacion" @click.stop @keydown.enter.stop>
@@ -48,7 +48,16 @@
     <p v-if="aviso" class="text-warning-emphasis small mb-0 mt-2" role="status">{{ aviso }}</p>
     <p v-if="error" class="text-danger small mb-0 mt-2" role="alert">{{ error }}</p>
 
-    <!-- Resumen y transcripción plegada, con el panel de siempre. -->
+    <!--
+      Video de la videollamada. La `key` lo vuelve a pedir cuando cambia el estado del bot (antes de terminar todavía no hay video).
+    -->
+    <videos-de-la-videollamada
+      :key="cuestionario.id + '-' + (grabacion ? grabacion.estado : '')"
+      class="mt-2"
+      :cuestionario_id="cuestionario.id"
+    />
+
+    <!-- Transcripción plegada (y el resumen en las grabaciones viejas), con el panel de siempre. -->
     <div v-if="grabacion && grabacion.estado === 'lista' && resumen_para_el_panel" class="mt-2">
       <call-summary-panel :call_summary="resumen_para_el_panel" />
     </div>
@@ -58,6 +67,7 @@
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
 import CallSummaryPanel from '@/components/lead/resumen/CallSummaryPanel.vue'
+import VideosDeLaVideollamada from '@/components/lead/VideosDeLaVideollamada.vue'
 import { mensaje_de_error_del_listado } from '@/utils/diagnosticos'
 import {
   acciones_del_bot,
@@ -82,7 +92,7 @@ const REFRESCO_EN_MS = 20000
  */
 export default {
   name: 'GrabacionDeLaReunion',
-  components: { CallSummaryPanel },
+  components: { CallSummaryPanel, VideosDeLaVideollamada },
   props: {
     /** Registro del diagnóstico (necesita `id`; usa `reunion.meet_url` y `grabaciones`). */
     cuestionario: { type: Object, required: true },
@@ -138,7 +148,7 @@ export default {
     texto_del_estado() {
       return texto_del_estado_de_la_grabacion(this.grabacion)
     },
-    /** Resumen más transcripción para el panel de resumen de llamada. */
+    /** Transcripción (y resumen viejo, si hay) para el panel de la llamada. */
     resumen_para_el_panel() {
       return resumen_con_transcripcion(this.grabacion)
     },

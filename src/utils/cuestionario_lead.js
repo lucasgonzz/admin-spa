@@ -160,10 +160,10 @@ export function texto_del_estado_de_la_grabacion(grabacion) {
     return 'El bot está en la videollamada. Si espera en la sala, admitilo.'
   }
   if (grabacion.estado === 'procesando') {
-    return 'La reunión terminó: se está transcribiendo y resumiendo.'
+    return 'La reunión terminó: se está transcribiendo.'
   }
   if (grabacion.estado === 'lista') {
-    return 'Transcripción y resumen listos.'
+    return 'Transcripción lista.'
   }
   if (grabacion.estado === 'error') {
     return 'No se pudo grabar: ' + (grabacion.error ? grabacion.error : 'sin detalle.')
@@ -256,7 +256,8 @@ export function armar_cuerpo_del_bot(cuestionario, pegado, ahora) {
 }
 
 /**
- * El resumen de la grabación listo para `CallSummaryPanel`: el resumen que armó la IA más la transcripción (el panel la muestra plegada).
+ * La grabación lista para `CallSummaryPanel`: la transcripción (el panel la muestra plegada) y, en las grabaciones viejas, el resumen que se armaba
+ * antes. Las nuevas vienen con `resumen` null.
  *
  * @param {{resumen: (Object|null), transcripcion: (string|null)}|null|undefined} grabacion Grabación como la presenta la API.
  * @returns {Object|null} Objeto para el panel; null si no hay ni resumen ni transcripción.
@@ -265,7 +266,7 @@ export function resumen_con_transcripcion(grabacion) {
   if (!grabacion) {
     return null
   }
-  /** Resumen de la IA (vacío si no hay). */
+  /** Resumen viejo de la IA (vacío si no hay). */
   const resumen = grabacion.resumen && typeof grabacion.resumen === 'object' ? Object.assign({}, grabacion.resumen) : {}
   if (grabacion.transcripcion) {
     resumen.transcripcion_completa = grabacion.transcripcion

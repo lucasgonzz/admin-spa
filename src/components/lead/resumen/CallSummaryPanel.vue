@@ -1,9 +1,9 @@
 <template>
-  <!-- Panel de resumen de llamada del closer, generado automáticamente por Recall.ai + Claude -->
+  <!-- Panel de la llamada del closer: transcripción y, en las viejas, su resumen -->
   <div v-if="call_summary_parsed" class="call-summary-panel">
 
-    <!-- Header del panel con fecha, duración y badge de escenario de cierre -->
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <!-- Header del panel con fecha, duración y badge de escenario de cierre. Con sólo transcripción no hay nada que encabezar. -->
+    <div v-if="!solo_transcripcion" class="d-flex align-items-center justify-content-between mb-3">
       <span class="small fw-semibold">
         <i class="bi bi-telephone-fill text-primary me-2"></i>
         {{ header_text }}
@@ -25,7 +25,7 @@
     </div>
 
     <!-- Sección 2: Grid de tarjetas con detalles de la llamada -->
-    <div class="row g-3 mb-3">
+    <div v-if="!solo_transcripcion" class="row g-3 mb-3">
 
       <!-- Tarjeta: Lo que planteó el lead -->
       <div v-if="call_summary_parsed.lo_que_planteo_el_lead" class="col-md-6">
@@ -181,7 +181,7 @@
         Acciones de la transcripción: ver/ocultar y copiar, en una fila que envuelve sola en
         teléfono (d-flex + flex-wrap) para que los dos botones nunca se salgan del ancho.
       -->
-      <div class="d-flex flex-wrap gap-2 mb-2">
+      <div class="d-flex flex-wrap gap-2 mb-2 call-summary-panel__acciones">
         <!-- Botón para mostrar/ocultar la transcripción -->
         <button
           type="button"
@@ -220,14 +220,12 @@
 /**
  * Panel visual del resumen de la llamada del closer (call_summary).
  *
- * Muestra el JSON estructurado generado automáticamente por Recall.ai + Claude
- * con escenario de cierre, precio acordado, modificaciones requeridas,
- * módulos de interés y transcripción colapsable.
- *
- * No tiene botón de regeneración: el resumen se genera automáticamente
- * desde el webhook de Recall. Si se quiere permitir regenerarlo manualmente
- * será un prompt separado.
+ * Muestra la transcripción colapsable de una llamada y, en las llamadas viejas, además el JSON
+ * estructurado del resumen (escenario de cierre, precio acordado, modificaciones requeridas y
+ * módulos de interés). Las llamadas nuevas ya no se resumen: sólo traen la transcripción.
  */
+
+import { es_solo_transcripcion } from '@/utils/videos_de_videollamada'
 
 /** Cuánto queda el botón diciendo "Copiado" antes de volver a "Copiar". */
 var COPIADO_MS = 2000
@@ -279,6 +277,15 @@ export default {
       }
 
       return null
+    },
+
+    /**
+     * Llamada sin resumen: el objeto sólo trae la transcripción, así que se muestra nada más que el bloque plegable
+     * (sin encabezado ni «Sin determinar»).
+     * @returns {boolean}
+     */
+    solo_transcripcion() {
+      return es_solo_transcripcion(this.call_summary_parsed)
     },
 
     /**
@@ -409,3 +416,10 @@ export default {
   },
 }
 </script>
+
+<style scoped lang="sass">
+// Botones de la transcripción: 44 px de alto en pantallas táctiles (hasta 1024 px); el escritorio no cambia.
+@media (max-width: 1024px)
+	.call-summary-panel__acciones .btn
+		min-height: 44px
+</style>
