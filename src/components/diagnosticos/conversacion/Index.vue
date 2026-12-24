@@ -91,6 +91,7 @@
           :envio="envio"
           :ocupado="envio_ocupado === envio.id"
           @cancelar="cambiar_envio($event, 'cancelar')"
+          @reenviar="reenviar_envio"
           @reprogramar="cambiar_envio($event, 'reprogramar')"
         />
       </div>
@@ -104,6 +105,7 @@
           :envio="envio"
           :ocupado="envio_ocupado === envio.id"
           @cancelar="cambiar_envio($event, 'cancelar')"
+          @reenviar="reenviar_envio"
           @reprogramar="cambiar_envio($event, 'reprogramar')"
         />
       </div>
@@ -153,7 +155,7 @@
 import api, { resolve_error_message } from '@/utils/axios'
 import ConversationSidebar from '@/components/pipeline/conversation-sidebar/Index.vue'
 import { mensaje_de_error_del_listado } from '@/utils/diagnosticos'
-import { nuevo_op, op_para_reintento, texto_de_encolado, url_de_la_conversacion } from '@/utils/conversacion_diagnostico'
+import { nuevo_op, op_para_reintento, texto_de_confirmacion_de_reenvio, texto_de_encolado, url_de_la_conversacion } from '@/utils/conversacion_diagnostico'
 import EnvioPorWhatsappWeb from './EnvioPorWhatsappWeb.vue'
 import SugerenciaDeRespuesta from './SugerenciaDeRespuesta.vue'
 import ComposerDeWhatsapp from './ComposerDeWhatsapp.vue'
@@ -170,7 +172,7 @@ const REFRESCO_EN_MS = 20000
  * Conversación de WhatsApp de un diagnóstico, dentro del módulo Diagnósticos. Guarda lo que devuelve
  * `GET cuestionarios/{id}/conversacion` además de los mensajes (ventana de 24 h, primer contacto, envíos por WhatsApp Web,
  * sugerencia y estado del worker), lo refresca cada 20 s mientras está abierta y hace los pedidos de enviar texto o audio,
- * pedir/descartar una sugerencia y cancelar/reprogramar un envío. Contrato: `.mision/PLAN.md`, MC-2 (C1).
+ * pedir/descartar una sugerencia y cancelar, reenviar a mano o reprogramar un envío. Contrato: `.mision/PLAN.md`, MC-2 (C1).
  *
  * Se monta con `v-if` desde el módulo: existir = estar abierta. Lo que el servidor no manda (API más vieja o más nueva)
  * queda con un valor por defecto: sin `ventana` se la considera cerrada y sin `worker` no se avisa nada.
@@ -201,6 +203,8 @@ export default {
       primer_contacto: null,
       /** Envíos que Lucas mandó con la ventana cerrada, el más nuevo al final. */
       envios_web: [],
+      /** true si la conversación ya tiene algún mensaje (de cualquiera de los dos): se avisa antes de reenviar. */
+      hay_charla: false,
       /** Última sugerencia (lista o fallida) o null. */
       sugerencia: null,
       /** Estado del worker de WhatsApp Web (null si la API no lo informa). */
@@ -209,7 +213,7 @@ export default {
       enviando: false,
       /** true mientras se arma una sugerencia. */
       sugiriendo: false,
-      /** Id del envío que se está cancelando o reprogramando (null si ninguno). */
+      /** Id del envío que se está cancelando, reenviando o reprogramando (null si ninguno). */
       envio_ocupado: null,
       /** Último intento de envío que no terminó bien: `{op, burbujas}`, para reintentar con el mismo `op`. */
       intento_anterior: null,
@@ -221,7 +225,7 @@ export default {
       error_de_envio_de_sugerencia: '',
       /** Error de pedir o descartar la sugerencia. */
       error_de_la_sugerencia: '',
-      /** Error de cancelar o reprogramar un envío. */
+      /** Error de cancelar, reenviar o reprogramar un envío. */
       error_de_envio_de_tarjeta: '',
       /** Bloque `invitacion` de la conversación (`ultima`, `sala_cuenta`); null si la API todavía no lo manda. */
       invitacion: null,
@@ -384,6 +388,7 @@ export default {
       this.ventana = cuerpo.ventana || { abierta: false, vence_at: null }
       this.primer_contacto = cuerpo.primer_contacto || null
       this.envios_web = Array.isArray(cuerpo.envios_web) ? cuerpo.envios_web : []
+      this.hay_charla = Array.isArray(cuerpo.mensajes) && cuerpo.mensajes.length > 0
       this.worker = cuerpo.worker || null
       this.invitacion = cuerpo.invitacion || null
       this.contacto_del_servidor = cuerpo.cuestionario && cuerpo.cuestionario.contacto ? cuerpo.cuestionario.contacto : null
@@ -570,6 +575,39 @@ export default {
       api.post('/cuestionarios/' + this.cuestionario.id + '/envios-web/' + envio.id + '/' + accion, {}, { silent_error: true })
         .then(function () {
           self.envio_ocupado = null
+          self.recargar_panel()
+        })
+        .catch(function (falla) {
+          self.envio_ocupado = null
+          self.error_de_envio_de_tarjeta = self.mensaje_de(falla)
+          self.recargar_panel()
+        })
+    },
+    /**
+     * «Enviar estos mensajes»: manda por WhatsApp Web lo de una tarjeta que no salió. Es un envío real, así que antes se
+     * confirma cuando puede duplicar o contradecir algo (ver `texto_de_confirmacion_de_reenvio`). Usa la misma ruta que
+     * «Volver a programar» con `forzar: true`; con `envio_ocupado` un segundo click no hace otro pedido.
+     *
+     * @param {Object} envio Objeto `Envio` de la tarjeta.
+     */
+    reenviar_envio(envio) {
+      const self = this
+      if (this.envio_ocupado !== null) {
+        return
+      }
+      /** Pregunta que corresponde al estado ('' = no hace falta confirmar). */
+      const pregunta = texto_de_confirmacion_de_reenvio(envio, this.hay_charla)
+      if (pregunta !== '' && !window.confirm(pregunta)) {
+        return
+      }
+      this.envio_ocupado = envio.id
+      this.aviso = ''
+      this.error_de_envio_de_tarjeta = ''
+      api.post('/cuestionarios/' + this.cuestionario.id + '/envios-web/' + envio.id + '/reprogramar', { forzar: true }, { silent_error: true })
+        .then(function (respuesta) {
+          self.envio_ocupado = null
+          // Sale ya, salvo fuera de la franja 08:30–21:30: el aviso dice a qué hora según lo que contestó el servidor.
+          self.aviso = texto_de_encolado(respuesta.data && respuesta.data.envio, new Date())
           self.recargar_panel()
         })
         .catch(function (falla) {

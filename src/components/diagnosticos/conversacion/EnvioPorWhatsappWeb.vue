@@ -14,9 +14,12 @@
     <p v-if="avance_texto" class="conv-envio__detalle">{{ avance_texto }}</p>
     <p v-if="envio.detalle" class="conv-envio__detalle">{{ envio.detalle }}</p>
 
-    <div v-if="puede_cancelar || puede_reprogramar || puede_copiar" class="conv-envio__acciones">
+    <div v-if="puede_cancelar || puede_reenviar || puede_reprogramar || puede_copiar" class="conv-envio__acciones">
       <button v-if="puede_cancelar" type="button" class="btn btn-outline-danger btn-sm conv-envio__accion" :disabled="ocupado" @click="$emit('cancelar', envio)">
         Cancelar
+      </button>
+      <button v-if="puede_reenviar" type="button" class="btn btn-primary btn-sm conv-envio__accion" :disabled="ocupado" @click="$emit('reenviar', envio)">
+        Enviar estos mensajes
       </button>
       <button v-if="puede_reprogramar" type="button" class="btn btn-outline-primary btn-sm conv-envio__accion" :disabled="ocupado" @click="$emit('reprogramar', envio)">
         Volver a programar
@@ -29,26 +32,27 @@
 </template>
 
 <script>
-import { etiqueta_del_envio, texto_para_copiar } from '@/utils/conversacion_diagnostico'
+import { etiqueta_del_envio, puede_reenviar, texto_para_copiar } from '@/utils/conversacion_diagnostico'
 import { formatear_fecha_argentina } from '@/utils/fecha_argentina'
 import { copy_text_to_clipboard } from '@/utils/version_notification_clipboard'
 
 /**
  * Tarjeta de un envío por WhatsApp Web dentro del hilo de la conversación: el primer contacto, la confirmación automática
  * de la videollamada o un mensaje que Lucas mandó con la ventana de 24 h cerrada. Muestra el estado, el horario,
- * las burbujas y los botones que corresponden al estado: Cancelar (programado), Volver a programar (vencido o fallo) y
- * Copiar texto (vencido, incierto o fallo, para mandarlo a mano). No pide nada: emite `cancelar` y `reprogramar` y el
- * orquestador hace el pedido.
+ * las burbujas y los botones que corresponden al estado: Cancelar (programado), Enviar estos mensajes (no salió o no
+ * sabemos si salió y la API lo marca `reenviable`) y Copiar texto (vencido, incierto o fallo, para mandarlo a mano).
+ * «Volver a programar» (vencido o fallo) queda sólo para la API que todavía no manda `reenviable`: los dos botones nunca
+ * conviven. No pide nada: emite `cancelar`, `reenviar` y `reprogramar` y el orquestador hace el pedido.
  */
 export default {
   name: 'EnvioPorWhatsappWeb',
   props: {
     /** Objeto `Envio` del contrato C1 (id, origen, estado, burbujas, programado_para, enviado_at, …). */
     envio: { type: Object, required: true },
-    /** true mientras se está cancelando o reprogramando este envío (deshabilita los botones). */
+    /** true mientras se está cancelando, reenviando o reprogramando este envío (deshabilita los botones). */
     ocupado: { type: Boolean, default: false },
   },
-  emits: ['cancelar', 'reprogramar'],
+  emits: ['cancelar', 'reenviar', 'reprogramar'],
   data() {
     return {
       /** true unos segundos después de copiar el texto, para mostrar «Copiado». */
@@ -114,8 +118,18 @@ export default {
     puede_cancelar() {
       return this.envio.cancelable === undefined ? this.estado === 'programado' : this.envio.cancelable === true
     },
-    /** Se puede volver a programar si venció o falló (la API manda `reprogramable`; sin el campo se deduce del estado). */
+    /** Se puede mandar a mano lo que no salió (la API decide cuáles con `reenviable`; sin el campo, no se ofrece). */
+    puede_reenviar() {
+      return puede_reenviar(this.envio)
+    },
+    /**
+     * «Volver a programar», sólo con la API vieja (sin `reenviable`): si venció o falló (según `reprogramable` o, sin ese
+     * campo, el estado). Con `reenviable` presente lo reemplaza «Enviar estos mensajes».
+     */
     puede_reprogramar() {
+      if (this.envio.reenviable !== undefined) {
+        return false
+      }
       return this.envio.reprogramable === undefined ? (this.estado === 'vencido' || this.estado === 'fallo') : this.envio.reprogramable === true
     },
     /** Se ofrece copiar el texto cuando hay que mandarlo a mano o revisar antes de reenviar. */
