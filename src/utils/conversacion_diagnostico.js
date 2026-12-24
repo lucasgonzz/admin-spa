@@ -282,9 +282,10 @@ export function texto_de_confirmacion_de_reenvio(envio, hay_charla) {
  * Marcas que se muestran en la lista de Diagnósticos junto al badge Ensayo.
  *
  * Además de las dos marcas de la respuesta del lead, avisa del estado del primer contacto automático: «Mandalo vos» si no
- * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola (salvo que el lead ya haya respondido: ese envío se omite).
+ * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola (salvo que el lead ya haya respondido:
+ * ese envío se omite, a menos que Lucas lo haya mandado a mano, `primer_contacto_forzado`, porque entonces sale igual).
  *
- * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean, primer_contacto: (string|null)}|null)}|null|undefined} fila Registro del listado.
+ * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean, primer_contacto: (string|null), primer_contacto_forzado: (boolean|undefined)}|null)}|null|undefined} fila Registro del listado.
  * @returns {string[]} «Respondió», «Sugerencia lista», «Mandalo vos» y/o «Programado»; [] sin bloque `whatsapp` (API vieja o admin sin acceso).
  */
 export function marcas_de_whatsapp(fila) {
@@ -302,8 +303,9 @@ export function marcas_de_whatsapp(fila) {
   const primer_contacto = bloque ? bloque.primer_contacto : null
   if (primer_contacto === 'vencido' || primer_contacto === 'fallo' || primer_contacto === 'incierto') {
     marcas.push('Mandalo vos')
-  } else if (primer_contacto === 'programado' && !(bloque && bloque.respondio === true)) {
-    // Si el lead ya respondió, el primer contacto programado no sale (se omite): «Programado» sería engañoso.
+  } else if (primer_contacto === 'programado' && (bloque.respondio !== true || bloque.primer_contacto_forzado === true)) {
+    // Si el lead ya respondió, el primer contacto programado no sale (se omite): «Programado» sería engañoso. La excepción
+    // es el que Lucas mandó a mano: ése no se omite, así que se sigue avisando que está en la cola.
     marcas.push('Programado')
   }
   return marcas
