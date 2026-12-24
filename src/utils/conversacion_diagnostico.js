@@ -230,12 +230,62 @@ export function puede_grabar_audio(ventana) {
 }
 
 /**
+ * Indica si la tarjeta de un envío tiene que ofrecer «Enviar estos mensajes»: la API marca con `reenviable` los envíos que
+ * no salieron (o que no sabemos si salieron) y que se pueden mandar por orden de Lucas. La API vieja no manda el campo.
+ *
+ * @param {{reenviable: (boolean|undefined)}|null|undefined} envio Objeto `Envio` del contrato C1.
+ * @returns {boolean} true sólo si `reenviable` es exactamente true.
+ */
+export function puede_reenviar(envio) {
+  return !!(envio && envio.reenviable === true)
+}
+
+/** Lo que se confirma antes de reenviar en los estados cuyo texto no depende de la charla ni de cuántos salieron. */
+const CONFIRMACIONES_DE_REENVIO = {
+  omitido_ya_contactado: 'Ya le habías escrito a este lead. ¿Enviarle igual estos mensajes?',
+  omitido_ya_escribio: 'El lead ya te escribió. ¿Enviarle igual estos mensajes?',
+  omitido_duplicado: 'Ya había un envío igual para este teléfono. ¿Enviar igual estos mensajes?',
+  cancelado: 'Este envío se canceló. ¿Enviar igual estos mensajes?',
+}
+
+/**
+ * Qué hay que confirmar antes de mandar a mano los mensajes de una tarjeta. El click manda WhatsApp de verdad, así que se
+ * pregunta siempre que se pueda duplicar o contradecir algo: un `incierto` (no se sabe si ya le llegaron), un omitido o
+ * cancelado (se decidió no mandarlo) o un chat que ya tiene mensajes.
+ *
+ * @param {{estado: string, burbujas: string[], burbujas_enviadas: (number|undefined)}|null|undefined} envio Objeto `Envio`.
+ * @param {boolean} hay_charla true si la conversación del lead ya tiene algún mensaje.
+ * @returns {string} Texto para `window.confirm`, o '' si se puede mandar sin preguntar.
+ */
+export function texto_de_confirmacion_de_reenvio(envio, hay_charla) {
+  /** Estado del envío (vacío si no vino). */
+  const estado = envio && typeof envio.estado === 'string' ? envio.estado : ''
+  if (estado === 'incierto') {
+    /** Cuántas burbujas tiene el envío y cuántas llegó a escribir el worker. */
+    const total = Array.isArray(envio.burbujas) ? envio.burbujas.length : 0
+    const salieron = Number(envio.burbujas_enviadas) || 0
+    // A medias se sabe cuántas salieron: se avisa que se mandan TODAS de nuevo (mandar sólo el resto no es seguro,
+    // porque no se sabe si la siguiente también salió).
+    if (salieron > 0 && salieron < total) {
+      return 'Ya salieron ' + salieron + ' de ' + total + ' mensajes. Si seguís, se mandan los ' + total + ' de nuevo. ¿Enviarlos igual?'
+    }
+    return 'No sabemos si estos mensajes ya le llegaron: revisá el chat antes. Si seguís, se mandan de nuevo. ¿Enviarlos igual?'
+  }
+  if (CONFIRMACIONES_DE_REENVIO[estado]) {
+    return CONFIRMACIONES_DE_REENVIO[estado]
+  }
+  // `no_tiene_whatsapp`, `fallo` y `vencido`: no salió nada, sólo se pregunta si ya se habló con el lead por otro lado.
+  return hay_charla ? 'Ya hay mensajes en este chat. ¿Enviarle igual estos mensajes?' : ''
+}
+
+/**
  * Marcas que se muestran en la lista de Diagnósticos junto al badge Ensayo.
  *
  * Además de las dos marcas de la respuesta del lead, avisa del estado del primer contacto automático: «Mandalo vos» si no
- * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola (salvo que el lead ya haya respondido: ese envío se omite).
+ * salió o no sabemos si salió (`vencido`, `fallo`, `incierto`) y «Programado» si todavía está en la cola (salvo que el lead ya haya respondido:
+ * ese envío se omite, a menos que Lucas lo haya mandado a mano, `primer_contacto_forzado`, porque entonces sale igual).
  *
- * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean, primer_contacto: (string|null)}|null)}|null|undefined} fila Registro del listado.
+ * @param {{whatsapp: ({respondio: boolean, sugerencia_lista: boolean, primer_contacto: (string|null), primer_contacto_forzado: (boolean|undefined)}|null)}|null|undefined} fila Registro del listado.
  * @returns {string[]} «Respondió», «Sugerencia lista», «Mandalo vos» y/o «Programado»; [] sin bloque `whatsapp` (API vieja o admin sin acceso).
  */
 export function marcas_de_whatsapp(fila) {
@@ -253,8 +303,9 @@ export function marcas_de_whatsapp(fila) {
   const primer_contacto = bloque ? bloque.primer_contacto : null
   if (primer_contacto === 'vencido' || primer_contacto === 'fallo' || primer_contacto === 'incierto') {
     marcas.push('Mandalo vos')
-  } else if (primer_contacto === 'programado' && !(bloque && bloque.respondio === true)) {
-    // Si el lead ya respondió, el primer contacto programado no sale (se omite): «Programado» sería engañoso.
+  } else if (primer_contacto === 'programado' && (bloque.respondio !== true || bloque.primer_contacto_forzado === true)) {
+    // Si el lead ya respondió, el primer contacto programado no sale (se omite): «Programado» sería engañoso. La excepción
+    // es el que Lucas mandó a mano: ése no se omite, así que se sigue avisando que está en la cola.
     marcas.push('Programado')
   }
   return marcas
