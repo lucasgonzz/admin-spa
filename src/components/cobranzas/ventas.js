@@ -418,6 +418,117 @@ export function repartir_en_cuotas(total, cantidad, primer_vencimiento) {
 }
 
 /**
+ * Cuotas de la venta nueva tal como se ven en la tabla: el reparto automático con lo que el
+ * operador escribió a mano por encima. Lo no editado sigue al total y al primer vencimiento; una
+ * edición de una cuota que ya no existe (se achicó la cantidad) no se aplica.
+ *
+ * @param {Array<{numero: number, monto: number, vencimiento: string}>} reparto salida de `repartir_en_cuotas`
+ * @param {Object<number, string>} montos_a_mano montos escritos, por índice de fila
+ * @param {Object<number, string>} fechas_a_mano fechas escritas, por índice de fila
+ * @returns {Array<{numero: number, monto: (number|string), vencimiento: string, monto_editado: boolean, fecha_editada: boolean}>}
+ *   un monto editado se devuelve como el texto tipeado, para no pisarle el campo mientras escribe
+ */
+export function aplicar_ediciones_de_cuotas(reparto, montos_a_mano, fechas_a_mano) {
+  const montos = montos_a_mano || {}
+  const fechas = fechas_a_mano || {}
+  const filas = []
+  ;(reparto || []).forEach(function (cuota, indice) {
+    const monto_editado = montos[indice] !== undefined
+    const fecha_editada = fechas[indice] !== undefined
+    filas.push({
+      numero: cuota.numero,
+      monto: monto_editado ? montos[indice] : cuota.monto,
+      vencimiento: fecha_editada ? fechas[indice] : cuota.vencimiento,
+      monto_editado: monto_editado,
+      fecha_editada: fecha_editada,
+    })
+  })
+  return filas
+}
+
+/**
+ * true si alguna de las cuotas visibles tiene el monto o la fecha escritos a mano.
+ *
+ * @param {Array<{monto_editado: boolean, fecha_editada: boolean}>} filas
+ * @returns {boolean}
+ */
+export function hay_ediciones_de_cuotas(filas) {
+  return (filas || []).some(function (fila) {
+    return fila.monto_editado || fila.fecha_editada
+  })
+}
+
+/**
+ * Suma de los montos de las cuotas, acumulada en centavos enteros.
+ *
+ * @param {Array<{monto: *}>} filas
+ * @returns {number}
+ */
+export function suma_de_cuotas(filas) {
+  let centavos = 0
+  ;(filas || []).forEach(function (fila) {
+    centavos += Math.round(redondear(fila.monto) * 100)
+  })
+  return centavos / 100
+}
+
+/**
+ * Diferencia entre la suma de las cuotas y el total de la venta, en centavos (positivo = sobra,
+ * negativo = falta, cero = coincide). En centavos para que `0.1 + 0.2` no parezca distinto de 0.3.
+ *
+ * @param {Array<{monto: *}>} filas
+ * @param {*} total
+ * @returns {number}
+ */
+export function diferencia_de_cuotas_en_centavos(filas, total) {
+  return Math.round(suma_de_cuotas(filas) * 100) - Math.round(redondear(total) * 100)
+}
+
+/**
+ * Primer motivo por el que las cuotas no se pueden guardar: una sin monto positivo o sin fecha, o
+ * una suma que no da el total (la API contesta 422 en ese caso). Sin filas no hay nada que decir.
+ *
+ * @param {Array<{numero: number, monto: *, vencimiento: string}>} filas
+ * @param {*} total
+ * @param {function(number): string} formatear cómo escribir un importe en el mensaje
+ * @returns {string} vacío si está todo bien
+ */
+export function error_de_cuotas(filas, total, formatear) {
+  const lista = filas || []
+  if (!lista.length) {
+    return ''
+  }
+  for (let i = 0; i < lista.length; i++) {
+    if (redondear(lista[i].monto) <= 0) {
+      return 'A la cuota ' + lista[i].numero + ' le falta un monto mayor a cero.'
+    }
+    if (!lista[i].vencimiento) {
+      return 'A la cuota ' + lista[i].numero + ' le falta la fecha de vencimiento.'
+    }
+  }
+  const diferencia = diferencia_de_cuotas_en_centavos(lista, total)
+  if (diferencia !== 0) {
+    return 'La suma de las cuotas no da el total de la venta: '
+      + (diferencia > 0 ? 'sobran ' : 'faltan ') + formatear(Math.abs(diferencia) / 100) + '.'
+  }
+  return ''
+}
+
+/**
+ * Las cuotas como las espera la API en `cuotas`, en el orden de la tabla.
+ *
+ * @param {Array<{monto: *, vencimiento: string}>} filas
+ * @returns {Array<{monto: number, vencimiento: (string|null)}>}
+ */
+export function cuotas_para_payload(filas) {
+  const cuotas = []
+  ;(filas || []).forEach(function (fila) {
+    cuotas.push({ monto: redondear(fila.monto), vencimiento: fila.vencimiento || null })
+  })
+  return cuotas
+}
+
+/**
  * Mes calendario (`YYYY-MM`) al que pertenece una cuota (misión cobranza-ventas-meses). Manda el
  * `vencimiento`, leído como texto (sin `new Date`, que en Argentina corre el día por el huso
  * horario); si no hay un vencimiento válido se usa el `periodo` de la cuota.

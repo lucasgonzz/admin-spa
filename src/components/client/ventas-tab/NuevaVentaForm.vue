@@ -64,7 +64,7 @@
           max="60"
           step="1"
           class="form-control form-control-sm"
-          @input="cantidad_tocada = true"
+          @input="on_cantidad_escrita"
         />
       </div>
       <div class="col-6 col-md-2">
@@ -135,36 +135,74 @@
     </p>
 
     <!-- ============================================================ -->
-    <!-- Vista previa de las cuotas: el mismo reparto que hace la API -->
-    <!-- (cuotas iguales, mensuales, la última absorbe el redondeo).  -->
+    <!-- Las cuotas: arrancan con el mismo reparto que hace la API    -->
+    <!-- (iguales, mensuales, la última absorbe el redondeo) y cada   -->
+    <!-- monto y fecha se pueden escribir a mano.                     -->
     <!-- ============================================================ -->
     <div v-if="vista_previa.length" class="mt-3">
-      <p class="small text-muted mb-1">Así quedan las cuotas:</p>
+      <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-1 nueva-venta__previa">
+        <p class="small text-muted mb-0">Así quedan las cuotas (se pueden editar):</p>
+        <button v-if="hay_ediciones" type="button" class="btn btn-link btn-sm p-0" :disabled="guardando" @click="repartir_partes_iguales">
+          Repartir en partes iguales
+        </button>
+      </div>
       <div class="table-responsive">
-        <table class="table table-sm table-bordered small mb-0 nueva-venta__previa">
+        <table class="table table-sm table-bordered small align-middle mb-0 nueva-venta__previa">
           <thead>
             <tr class="table-light">
               <th>N°</th>
               <th>Vence</th>
-              <th class="text-end">Monto</th>
+              <th class="text-end">Monto ({{ form.moneda }})</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="cuota in vista_previa" :key="cuota.numero">
+            <tr v-for="(cuota, indice) in vista_previa" :key="cuota.numero">
               <td>{{ cuota.numero }}</td>
-              <td class="text-nowrap">{{ cuota.vencimiento ? formatear_fecha(cuota.vencimiento) : '—' }}</td>
-              <td class="text-end text-nowrap">{{ format_monto_con_moneda(cuota.monto, form.moneda) }}</td>
+              <td>
+                <input
+                  :value="cuota.vencimiento"
+                  type="date"
+                  class="form-control form-control-sm nueva-venta__fecha-cuota"
+                  :class="{ 'is-invalid': !cuota.vencimiento }"
+                  :aria-label="'Vencimiento de la cuota ' + cuota.numero"
+                  @input="fechas_a_mano[indice] = $event.target.value"
+                />
+              </td>
+              <td>
+                <input
+                  :value="cuota.monto"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="form-control form-control-sm text-end nueva-venta__monto-cuota"
+                  :class="{ 'is-invalid': !(Number(cuota.monto) > 0) }"
+                  :aria-label="'Monto de la cuota ' + cuota.numero"
+                  @input="montos_a_mano[indice] = $event.target.value"
+                />
+              </td>
             </tr>
           </tbody>
+          <tfoot>
+            <tr :class="diferencia_en_centavos ? 'text-danger' : 'text-muted'">
+              <!-- En una sola celda: con la suma en la columna del monto, en el teléfono la ensanchaba. -->
+              <td colspan="3">
+                <div class="d-flex flex-wrap justify-content-between gap-1">
+                  <span>Suma de las cuotas / total de la venta</span>
+                  <span class="fw-semibold">{{ format_monto_con_moneda(suma_cuotas, form.moneda) }} / {{ format_monto_con_moneda(Number(form.monto_total), form.moneda) }}</span>
+                </div>
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
+      <p v-if="error_cuotas" class="text-danger small mb-0 mt-1" role="alert">{{ error_cuotas }}</p>
     </div>
 
-    <p v-if="intento_guardar && error_validacion" class="text-danger small mb-0 mt-2">{{ error_validacion }}</p>
+    <p v-if="intento_guardar && error_validacion && error_validacion !== error_cuotas" class="text-danger small mb-0 mt-2">{{ error_validacion }}</p>
 
     <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
       <button type="button" class="btn btn-secondary btn-sm" :disabled="guardando" @click="$emit('cancelar')">Cancelar</button>
-      <button type="button" class="btn btn-primary btn-sm" :disabled="guardando || falta_total_en_pesos" @click="guardar">
+      <button type="button" class="btn btn-primary btn-sm" :disabled="guardando || falta_total_en_pesos || !!error_cuotas" @click="guardar">
         {{ guardando ? 'Guardando...' : 'Guardar venta' }}
       </button>
     </div>
@@ -173,17 +211,23 @@
 
 <script>
 import api, { resolve_error_message } from '@/utils/axios'
-import { formatear_fecha, hoy_iso } from '@/components/cobranzas/meses'
+import { hoy_iso } from '@/components/cobranzas/meses'
 import { format_monto_con_moneda } from '@/components/cobranzas/plata'
 import {
   COMISION_PORCENTAJE_SUSCRIPCION,
   PRODUCTOS_CON_PRECIO,
   PRODUCTOS_LIBRES,
+  aplicar_ediciones_de_cuotas,
+  cuotas_para_payload,
+  diferencia_de_cuotas_en_centavos,
+  error_de_cuotas,
+  hay_ediciones_de_cuotas,
   numero,
   porcentaje_sugerido,
   precio_sugerido,
   redondear,
   repartir_en_cuotas,
+  suma_de_cuotas,
 } from '@/components/cobranzas/ventas'
 
 /**
@@ -198,10 +242,15 @@ import {
  *   Con Desarrollo a medida u Otro no hay precio: el importe es libre y la descripción
  *   obligatoria. En pesos no se precarga (los precios de lista son en dólares).
  * - **Cuotas**: una por defecto; tres si son los tres sistemas sin contado (la política); de
- *   contado, una. La vista previa reparte el total igual que la API.
+ *   contado, una. La tabla reparte el total igual que la API y deja escribir a mano el monto y la
+ *   fecha de cada cuota; no se guarda si la suma no da el total.
  * - **Vendedor**: el `vendedor_por_defecto` (el único admin marcado "Es vendedor") o ninguno.
  * - **% de comisión**: 15, o 30 si se tilda el sistema en un cliente en Suscripción. Si el
  *   operador lo toca a mano, ya no se pisa.
+ *
+ * Lo escrito a mano en la tabla no se pisa al cambiar el total, el contado o los productos (se
+ * muestra la diferencia). Cambiar la cantidad de cuotas vuelve a repartir los montos; cambiar el
+ * primer vencimiento vuelve a calcular las fechas; "Repartir en partes iguales" descarta todo.
  *
  * Guarda con `POST client/{id}/ventas` y le pasa al orquestador la respuesta (la lista entera de
  * ventas, misma forma que el GET) con `creada`.
@@ -246,6 +295,10 @@ export default {
       porcentaje_tocado: false,
       // true si el operador tocó a mano el primer vencimiento: deja de seguir a la fecha de la venta.
       vencimiento_tocado: false,
+      // Montos de cuota escritos a mano, por índice de fila (texto tal cual se tipeó).
+      montos_a_mano: {},
+      // Fechas de vencimiento escritas a mano, por índice de fila.
+      fechas_a_mano: {},
       // Último total que precargó el formulario (null = ninguno, o el operador lo pisó). Sirve
       // para limpiarlo al pasar a pesos: un 1.500 de lista en dólares no vale como ARS 1.500.
       ultimo_precargado: null,
@@ -316,14 +369,54 @@ export default {
       return redondear(numero(this.form.monto_total) * numero(this.form.comision_porcentaje) / 100)
     },
     /**
-     * Las cuotas que va a crear la API con este total, cantidad y primer vencimiento.
-     * @returns {Array<{numero: number, monto: number, vencimiento: string}>}
+     * Primer vencimiento que se usa para repartir: el del campo y, si está vacío, la fecha.
+     * @returns {string}
+     */
+    primer_vencimiento_efectivo() {
+      return this.form.primer_vencimiento || this.form.fecha
+    },
+    /**
+     * Las cuotas de la tabla: el reparto automático con las ediciones a mano encima.
+     * @returns {Array<{numero: number, monto: (number|string), vencimiento: string, monto_editado: boolean, fecha_editada: boolean}>}
      */
     vista_previa() {
       if (numero(this.form.monto_total) <= 0) {
         return []
       }
-      return repartir_en_cuotas(this.form.monto_total, this.form.cantidad_cuotas, this.form.primer_vencimiento || this.form.fecha)
+      const reparto = repartir_en_cuotas(this.form.monto_total, this.form.cantidad_cuotas, this.primer_vencimiento_efectivo)
+      return aplicar_ediciones_de_cuotas(reparto, this.montos_a_mano, this.fechas_a_mano)
+    },
+    /**
+     * true si alguna cuota visible tiene algo escrito a mano (ahí se mandan `cuotas`).
+     * @returns {boolean}
+     */
+    hay_ediciones() {
+      return hay_ediciones_de_cuotas(this.vista_previa)
+    },
+    /**
+     * Suma de las cuotas de la tabla.
+     * @returns {number}
+     */
+    suma_cuotas() {
+      return suma_de_cuotas(this.vista_previa)
+    },
+    /**
+     * Suma menos total, en centavos (cero = coincide).
+     * @returns {number}
+     */
+    diferencia_en_centavos() {
+      return diferencia_de_cuotas_en_centavos(this.vista_previa, this.form.monto_total)
+    },
+    /**
+     * Motivo por el que las cuotas no se pueden guardar (vacío si están bien). Se muestra siempre,
+     * sin esperar el intento de guardar.
+     * @returns {string}
+     */
+    error_cuotas() {
+      const moneda = this.form.moneda
+      return error_de_cuotas(this.vista_previa, this.form.monto_total, function (importe) {
+        return format_monto_con_moneda(importe, moneda)
+      })
     },
     /**
      * true si la venta es en pesos y el total está vacío (o en cero). En pesos no hay precio de
@@ -358,10 +451,17 @@ export default {
       if (f.vendedor_admin_id && (String(f.comision_porcentaje) === '' || numero(f.comision_porcentaje) < 0 || numero(f.comision_porcentaje) > 100)) {
         return 'El porcentaje de comisión tiene que estar entre 0 y 100.'
       }
-      return ''
+      return this.error_cuotas
     },
   },
   watch: {
+    /**
+     * Si se mueve el primer vencimiento (a mano o siguiendo a la fecha de la venta), las fechas se
+     * calculan de nuevo; los montos escritos se conservan.
+     */
+    primer_vencimiento_efectivo: function () {
+      this.fechas_a_mano = {}
+    },
     /** Al tildar o destildar un producto se recalculan total, cuotas y %. */
     'form.productos': function () {
       this.recalcular_sugeridos()
@@ -382,7 +482,6 @@ export default {
     },
   },
   methods: {
-    formatear_fecha,
     format_monto_con_moneda,
     /**
      * Toast global del admin.
@@ -411,7 +510,7 @@ export default {
      * Recalcula lo que el formulario precarga solo:
      * - el total, si hay precio sugerido (en dólares y sin productos de importe libre); si no lo
      *   hay, se deja lo que haya tipeado el operador;
-     * - la cantidad de cuotas, si no la tocó: 1 de contado, 3 con los tres sistemas, 1 si no;
+     * - la cantidad de cuotas, si no la tocó ni escribió montos: 1 de contado, 3 con los tres sistemas, 1 si no;
      * - el % de comisión, si no lo tocó: 30 con el sistema en Suscripción, 15 si no.
      */
     recalcular_sugeridos() {
@@ -428,7 +527,9 @@ export default {
         f.monto_total = ''
         this.ultimo_precargado = null
       }
-      if (!this.cantidad_tocada) {
+      /* Con montos escritos a mano la cantidad no se mueve sola: cambiarla los volvería a repartir
+         y se perderían al tildar un producto o "De contado". */
+      if (!this.cantidad_tocada && !Object.keys(this.montos_a_mano).length) {
         if (f.contado) {
           f.cantidad_cuotas = 1
         } else {
@@ -440,6 +541,20 @@ export default {
       }
     },
     /**
+     * El operador escribió la cantidad de cuotas: deja de calcularse sola y los montos vuelven a
+     * repartirse en partes iguales. Las fechas escritas de las cuotas que siguen se conservan (no
+     * se borra ninguna acá, porque al tipear "12" el campo pasa por "1").
+     */
+    on_cantidad_escrita() {
+      this.cantidad_tocada = true
+      this.montos_a_mano = {}
+    },
+    /** Descarta los montos y las fechas escritos a mano. */
+    repartir_partes_iguales() {
+      this.montos_a_mano = {}
+      this.fechas_a_mano = {}
+    },
+    /**
      * Si el operador no fijó a mano el primer vencimiento, sigue a la fecha de la venta (es el
      * default de la API: `primer_vencimiento` = `fecha`).
      */
@@ -449,10 +564,11 @@ export default {
       }
     },
     /**
-     * POST client/{id}/ventas con el payload de `VentaService::crear()`. Se mandan
-     * `cantidad_cuotas` y `primer_vencimiento` (no `cuotas` explícitas): la API arma las mismas
-     * cuotas que muestra la vista previa. `vendedor_admin_id` va siempre, null explícito = sin
-     * vendedor; sin vendedor no se manda %.
+     * POST client/{id}/ventas con el payload de `VentaService::crear()`. Siempre se mandan
+     * `cantidad_cuotas` y `primer_vencimiento`; si la tabla no se tocó, con eso la API arma las
+     * mismas cuotas que se ven. Si se editó algún monto o fecha, se suman las `cuotas` explícitas,
+     * en el orden de la tabla. `vendedor_admin_id` va siempre, null explícito = sin vendedor; sin
+     * vendedor no se manda %.
      */
     guardar() {
       const self = this
@@ -472,6 +588,9 @@ export default {
         primer_vencimiento: f.primer_vencimiento || f.fecha || null,
         vendedor_admin_id: f.vendedor_admin_id ? Number(f.vendedor_admin_id) : null,
         observacion: String(f.observacion || '').trim() || null,
+      }
+      if (this.hay_ediciones) {
+        payload.cuotas = cuotas_para_payload(this.vista_previa)
       }
       if (payload.vendedor_admin_id) {
         payload.comision_porcentaje = numero(f.comision_porcentaje)
@@ -501,8 +620,40 @@ export default {
 	text-overflow: ellipsis;
 }
 
-/* La vista previa es chica: no hace falta que ocupe todo el ancho en escritorio. */
+/* La tabla de cuotas es chica: no hace falta que ocupe todo el ancho en escritorio. */
 .nueva-venta__previa {
-	max-width: 28rem;
+	max-width: 32rem;
+}
+
+/* Ancho mínimo para que la fecha y el importe no se corten. */
+.nueva-venta__fecha-cuota {
+	min-width: 9rem;
+}
+
+.nueva-venta__monto-cuota {
+	min-width: 7rem;
+}
+
+/* En el teléfono fecha y monto tienen que entrar juntos en pantalla, sin desplazar la tabla. */
+@media (max-width: 575.98px) {
+	.nueva-venta__previa td,
+	.nueva-venta__previa th {
+		padding-left: 0.2rem;
+		padding-right: 0.2rem;
+	}
+	.nueva-venta__fecha-cuota {
+		min-width: 7.75rem;
+		padding-left: 0.4rem;
+		padding-right: 0.25rem;
+	}
+	.nueva-venta__monto-cuota {
+		min-width: 4.75rem;
+		padding-left: 0.3rem;
+		padding-right: 0.3rem;
+	}
+	/* El triángulo de "inválido" de Bootstrap tapa el importe en un campo tan angosto. */
+	.nueva-venta__monto-cuota.is-invalid {
+		background-image: none;
+	}
 }
 </style>
