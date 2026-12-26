@@ -184,9 +184,12 @@
           </tbody>
           <tfoot>
             <tr :class="diferencia_en_centavos ? 'text-danger' : 'text-muted'">
-              <td colspan="2">Suma de las cuotas / total de la venta</td>
-              <td class="text-end fw-semibold">
-                {{ format_monto_con_moneda(suma_cuotas, form.moneda) }} / {{ format_monto_con_moneda(Number(form.monto_total), form.moneda) }}
+              <!-- En una sola celda: con la suma en la columna del monto, en el teléfono la ensanchaba. -->
+              <td colspan="3">
+                <div class="d-flex flex-wrap justify-content-between gap-1">
+                  <span>Suma de las cuotas / total de la venta</span>
+                  <span class="fw-semibold">{{ format_monto_con_moneda(suma_cuotas, form.moneda) }} / {{ format_monto_con_moneda(Number(form.monto_total), form.moneda) }}</span>
+                </div>
               </td>
             </tr>
           </tfoot>
@@ -622,12 +625,35 @@ export default {
 	max-width: 32rem;
 }
 
-/* Ancho mínimo para que la fecha y el importe no se corten en el teléfono (la tabla scrollea). */
+/* Ancho mínimo para que la fecha y el importe no se corten. */
 .nueva-venta__fecha-cuota {
 	min-width: 9rem;
 }
 
 .nueva-venta__monto-cuota {
 	min-width: 7rem;
+}
+
+/* En el teléfono fecha y monto tienen que entrar juntos en pantalla, sin desplazar la tabla. */
+@media (max-width: 575.98px) {
+	.nueva-venta__previa td,
+	.nueva-venta__previa th {
+		padding-left: 0.2rem;
+		padding-right: 0.2rem;
+	}
+	.nueva-venta__fecha-cuota {
+		min-width: 7.75rem;
+		padding-left: 0.4rem;
+		padding-right: 0.25rem;
+	}
+	.nueva-venta__monto-cuota {
+		min-width: 4.75rem;
+		padding-left: 0.3rem;
+		padding-right: 0.3rem;
+	}
+	/* El triángulo de "inválido" de Bootstrap tapa el importe en un campo tan angosto. */
+	.nueva-venta__monto-cuota.is-invalid {
+		background-image: none;
+	}
 }
 </style>
